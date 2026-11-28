@@ -2231,7 +2231,8 @@ fn gvn(p: vec3f) -> f32 {
   return mix(mix(mix(g31(i), g31(i + e.yxx), w.x), mix(g31(i + e.xyx), g31(i + e.yyx), w.x), w.y), mix(mix(g31(i + e.xxy), g31(i + e.yxy), w.x), mix(g31(i + e.xyy), g31(i + e.yyy), w.x), w.y), w.z);
 }
 fn roty(v: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3f(v.x * c + v.z * s, v.y, v.z * c - v.x * s); }
-@vertex fn vs(i: GI) -> GO {
+// puff: how far the surface is pushed out, for the glow around him
+fn gpos(i: GI, puff: f32) -> GO {
   var o: GO;
   let t = g.cam.w; let d = u.k.x;
   var p = i.p; var n = i.n.xyz;
@@ -2239,6 +2240,7 @@ fn roty(v: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3
   let hw = ss(1.44, 1.50, p.y);
   p = mix(p, roty(p, u.k.y), hw); n = normalize(mix(n, roty(n, u.k.y), hw));
   o.rp = p;
+  p += n * puff;
   // he sways as a standing man does, and breathes
   p.x += sin(t * .5) * .006 * p.y; p.z += sin(t * .37 + 1.) * .008 * p.y;
   p += n * .004 * sin(t * 1.1) * ss(1., 1.25, p.y) * ss(1.5, 1.38, p.y);
@@ -2250,18 +2252,33 @@ fn roty(v: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3
   o.cp = g.vp * vec4f(o.wp, 1.);
   return o;
 }
+@vertex fn vs(i: GI) -> GO { return gpos(i, 0.); }
+@vertex fn vsA(i: GI) -> GO { return gpos(i, .2); }
 // x: how much of him is there at this point, y: the glowing edge where he is coming apart
 fn there(i: GO) -> vec2f {
   let t = g.cam.w; let d = u.k.x; let y = i.rp.y;
   let n1 = gvn(i.rp * 7. + vec3f(0., -t * .25, 0.)); let n2 = gvn(i.rp * 19. + vec3f(t * .1, -t * .4, 0.));
   let th = (n1 * .7 + n2 * .3) * .55 + sat(y / 1.95) * .45;   // the feet go first
   let k = ss(d * 1.2 - .2, d * 1.2 - .05, th);
-  let legs = ss(0., .75, y + (n1 - .5) * .3);                 // the legs trail off into the ground mist
-  return vec2f(k * mix(.12, 1., legs) * (.8 + .2 * n2), k * (1. - k) * 4.);
+  let legs = ss(.12, .8, y + (n1 - .5) * .3);                 // he has no feet: the legs trail off into nothing
+  return vec2f(k * legs * (.8 + .2 * n2), k * (1. - k) * 4.);
 }
 @fragment fn fsZ(i: GO) -> @location(0) vec4f {
   if (there(i).x < .05) { discard; }
   return vec4f(0.);
+}
+// how bright the place is: his own light is measured against it, so he shows in shade and in sun alike
+fn lum(i: GO, N: vec3f, z: f32) -> f32 {
+  let vv = vol(i.wp + vec3f(0., .6, 0.));
+  return dot(amb(i.wp, N, vv.g, z) + sunE(i.wp.y, z) * .25, vec3f(.3, .5, .2)) + .02;
+}
+// the glow around him: the same figure swollen, brightest where it is seen face on, added behind the body
+@fragment fn fsA(i: GO) -> @location(0) vec4f {
+  let te = there(i);
+  let N = normalize(i.n); let V = normalize(g.cam.xyz - i.wp); let z = zone(i.wp);
+  let a = pow(abs(dot(N, V)), 2.5) * te.x * lum(i, N, z) * .55;
+  let d = length(i.wp - g.cam.xyz);
+  return vec4f(vec3f(.45, .78, .88) * a * exp(-SIG.g * d), 0.);
 }
 @fragment fn fs(i: GO) -> @location(0) vec4f {
   let te = there(i);
@@ -2273,11 +2290,11 @@ fn there(i: GO) -> vec2f {
   let am = amb(i.wp, N, vv.g, z);
   let cold = vec3f(.45, .78, .88);
   // dark iron and cloth, barely lit by the forest; a cold light of his own along every edge, as bright as the place is
-  let la = dot(am + E * .4, vec3f(.3, .5, .2)) + .004;
-  var c = vec3f(.028, .04, .048) * (E + am * 1.6) + cold * (fr * 1.7 + te.y * 4. + i.m * .5) * la;
+  let la = lum(i, N, z);
+  var c = vec3f(.028, .04, .048) * (E + am * 1.6) + cold * (.1 + fr * 2.6 + te.y * 5. + i.m * .6) * la;
   // eyes in the shadow of the helmet
   let eye = ss(.022, .007, length(vec3f(i.rp.x - .108, i.rp.y - 1.622, abs(i.rp.z) - .036)));
-  c += vec3f(.6, .95, 1.) * eye * (la * 14. + .02);
+  c += vec3f(.6, .95, 1.) * eye * la * 16.;
   let a = sat(te.x * mix(.8, .97, fr) + eye);
   return vec4f(fin(fog(c, i.wp, z)).rgb * a, a);
 }
@@ -2285,10 +2302,10 @@ fn there(i: GO) -> vec2f {
 
 // ---------------------------------------------------------------- behaviour
 function ghostStep(dt, cx, cy, cz) {
-  const G = GHOST, dx = cx - GHOSTP[0], dz = cz - GHOSTP[1], d = hypot(dx, cy - G.y - 1.5, dz), wrap = (a) => a - 2 * PI * round(a / (2 * PI));
+  const G = GHOST, dx = cx - GHOSTP[0], dz = cz - GHOSTP[1], d = hypot(dx, cy - G.y - 1.9, dz), wrap = (a) => a - 2 * PI * round(a / (2 * PI));
   G.d = d;
   // he fades as the visitor comes near, quicker than he gathers again
-  const tg = 1 - sstep(4.5, 11.5, d);
+  const tg = 1 - sstep(5, 12, d);
   G.fade += (tg - G.fade) * (1 - exp(-dt / (tg > G.fade ? 0.8 : 2.5)));
   if (d < 45) {
     // he faces whoever comes: the body round slowly, the head sooner
@@ -2296,7 +2313,7 @@ function ghostStep(dt, cx, cy, cz) {
     G.yaw += clamp(wrap(a - G.yaw), -1, 1) * min(dt * 0.25, 1);
     G.head += (clamp(wrap(a - G.yaw), -1.15, 1.15) - G.head) * (1 - exp(-dt / 0.7));
   } else { G.yaw += wrap(GHOSTYAW - G.yaw) * min(dt * 0.2, 1); G.head *= exp(-dt); }
-  ghostU[0] = GHOSTP[0]; ghostU[1] = G.y; ghostU[2] = GHOSTP[1]; ghostU[3] = G.yaw; ghostU[4] = G.fade; ghostU[5] = G.head; ghostU[6] = 1.2;   // a little larger than life
+  ghostU[0] = GHOSTP[0]; ghostU[1] = G.y + 0.4; ghostU[2] = GHOSTP[1]; ghostU[3] = G.yaw; ghostU[4] = G.fade; ghostU[5] = G.head; ghostU[6] = 1.35;   // a little larger than life
 }
 
 // ============================================================================
@@ -2441,12 +2458,13 @@ const pBear = device.createRenderPipeline({ layout: device.createPipelineLayout(
   vertex: { module: mBear, entryPoint: 'vs', buffers: [{ arrayStride: 20, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'uint8x4')] }] },
   fragment: { module: mBear, entryPoint: 'fs', targets: [{ format: HDR }] }, primitive: { topology: 'triangle-list', cullMode: 'back' },
   depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: AA, alphaToCoverageEnabled: AA > 1 } });
-// the ghost: first his depth alone, then only his nearest surface blended over the scene, so he never shows through himself
-const mGhost = mod(W_GHOST), ghostPipe = (fsE, tgt, dw) => device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bglBear] }),
-  vertex: { module: mGhost, entryPoint: 'vs', buffers: [vbSolid] }, fragment: { module: mGhost, entryPoint: fsE, targets: [tgt] }, primitive: { topology: 'triangle-list', cullMode: 'back' },
+// the ghost: a glow behind him, then his depth alone, then only his nearest surface blended over the scene, so he never
+// shows through himself
+const mGhost = mod(W_GHOST), ghostPipe = (fsE, tgt, dw, vsE = 'vs') => device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bglBear] }),
+  vertex: { module: mGhost, entryPoint: vsE, buffers: [vbSolid] }, fragment: { module: mGhost, entryPoint: fsE, targets: [tgt] }, primitive: { topology: 'triangle-list', cullMode: 'back' },
   depthStencil: { format: DEPTH, depthWriteEnabled: dw, depthCompare: dw ? 'greater' : 'greater-equal' }, multisample: { count: AA } });
-const pGhostZ = ghostPipe('fsZ', { format: HDR, writeMask: 0 }, true);
-const pGhost = ghostPipe('fs', { format: HDR, blend: { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }, false);
+const pGhostZ = ghostPipe('fsZ', { format: HDR, writeMask: 0 }, true), GBL = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
+const pGhost = ghostPipe('fs', { format: HDR, blend: GBL }, false), pGhostA = ghostPipe('fsA', { format: HDR, blend: GBL }, false, 'vsA');
 
 const mWater = mod(W_WATER);
 const pWater = device.createRenderPipeline({ layout: 'auto', vertex: { module: mWater, entryPoint: 'vs' }, fragment: { module: mWater, entryPoint: 'fs', targets: [{ format: HDR }] } });
@@ -2838,7 +2856,7 @@ function render() {
   r.setPipeline(pBack); r.draw(4);
   if (GHOST.fade < 0.99 && GHOST.d < 150) {
     r.setBindGroup(1, bgGhost); r.setVertexBuffer(0, vbGhost); r.setIndexBuffer(ibGhost, 'uint32');
-    r.setPipeline(pGhostZ); r.drawIndexed(nGhostI); r.setPipeline(pGhost); r.drawIndexed(nGhostI);
+    r.setPipeline(pGhostA); r.drawIndexed(nGhostI); r.setPipeline(pGhostZ); r.drawIndexed(nGhostI); r.setPipeline(pGhost); r.drawIndexed(nGhostI);
   }
   r.setPipeline(pBub); r.setVertexBuffer(0, ibBubbles); r.draw(4, nBub);
   r.setPipeline(pGl); r.setVertexBuffer(0, ibGl); r.draw(4, nGl);
