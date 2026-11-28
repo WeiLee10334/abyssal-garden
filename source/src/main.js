@@ -49,7 +49,7 @@ device.addEventListener('uncapturederror', (e) => console.error('GPU: ' + e.erro
 // out of memory or a GPU timeout: reload a level lower, or on Low say what happened
 device.lost.then((l) => {
   if (l.reason === 'destroyed') return; // the page is closing
-  if (LV < 2) { keep('abyssal', LV + 1); location.reload(); } else failWith('lost', l);
+  if (LV < 2) { keep('abyssal', UL ? 0 : LV + 1); location.reload(); } else failWith('lost', l);
 });
 const ctx = canvas.getContext('webgpu'), FMT = navigator.gpu.getPreferredCanvasFormat();
 const Q = device.queue, HDR = 'rgba16float', DEPTH = 'depth32float';
@@ -140,13 +140,16 @@ const pBear = device.createRenderPipeline({ layout: device.createPipelineLayout(
   vertex: { module: mBear, entryPoint: 'vs', buffers: [{ arrayStride: 20, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'uint8x4')] }] },
   fragment: { module: mBear, entryPoint: 'fs', targets: [{ format: HDR }] }, primitive: { topology: 'triangle-list', cullMode: 'back' },
   depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: AA, alphaToCoverageEnabled: AA > 1 } });
-// the ghost: a glow behind him, then his depth alone, then only his nearest surface blended over the scene, so he never
-// shows through himself
+// the ghost: his depth alone, then only his nearest surface blended over the scene, so he never shows through himself,
+// then the motes of light that lift off him
 const mGhost = mod(W_GHOST), ghostPipe = (fsE, tgt, dw, vsE = 'vs') => device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bglBear] }),
   vertex: { module: mGhost, entryPoint: vsE, buffers: [vbSolid] }, fragment: { module: mGhost, entryPoint: fsE, targets: [tgt] }, primitive: { topology: 'triangle-list', cullMode: 'back' },
   depthStencil: { format: DEPTH, depthWriteEnabled: dw, depthCompare: dw ? 'greater' : 'greater-equal' }, multisample: { count: AA } });
 const pGhostZ = ghostPipe('fsZ', { format: HDR, writeMask: 0 }, true), GBL = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
-const pGhost = ghostPipe('fs', { format: HDR, blend: GBL }, false), pGhostA = ghostPipe('fsA', { format: HDR, blend: GBL }, false, 'vsA');
+const pGhost = ghostPipe('fs', { format: HDR, blend: GBL }, false);
+const pMote = device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bglBear] }),
+  vertex: { module: mGhost, entryPoint: 'vsM', buffers: [ibSnow] }, fragment: { module: mGhost, entryPoint: 'fsM', targets: [{ format: HDR, blend: GBL }] }, primitive: { topology: 'triangle-strip' },
+  depthStencil: { format: DEPTH, depthWriteEnabled: false, depthCompare: 'greater' }, multisample: { count: AA } });
 
 const mWater = mod(W_WATER);
 const pWater = device.createRenderPipeline({ layout: 'auto', vertex: { module: mWater, entryPoint: 'vs' }, fragment: { module: mWater, entryPoint: 'fs', targets: [{ format: HDR }] } });
@@ -340,9 +343,9 @@ const BEARM = meshBear(), vbBear = buf(new Uint8Array(BEARM.vb), BU.VERTEX), ibB
 const uboBear = device.createBuffer({ size: bearU.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
 const bgBear = device.createBindGroup({ layout: bglBear, entries: [{ binding: 0, resource: { buffer: uboBear } }] });
 BEARM.vb = BEARM.ib = 0;
-const GHOSTM = meshGhost(), vbGhost = buf(new Uint8Array(GHOSTM.vb), BU.VERTEX), ibGhost = buf(GHOSTM.ib, BU.INDEX), nGhostI = GHOSTM.ib.length;
+const GHOSTM = meshGhost(), vbGhost = buf(new Uint8Array(GHOSTM.vb), BU.VERTEX), ibGhost = buf(GHOSTM.ib, BU.INDEX), nGhostI = GHOSTM.ib.length, ibMote = buf(GHOSTM.motes, BU.VERTEX), nMote = GHOSTM.motes.length / 4;
 const uboGhost = device.createBuffer({ size: 32, usage: BU.UNIFORM | BU.COPY_DST }), bgGhost = device.createBindGroup({ layout: bglBear, entries: [{ binding: 0, resource: { buffer: uboGhost } }] });
-GHOSTM.vb = GHOSTM.ib = 0;
+GHOSTM.vb = GHOSTM.ib = GHOSTM.motes = 0;
 Q.writeTexture({ texture: tVol }, Wd.volD, { bytesPerRow: NX, rowsPerImage: NY / 2 }, [NX / 2, NY / 2, NZ / 2]);
 Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
 
@@ -378,13 +381,13 @@ Wd.glints = Wd.volD = Wd.gm = T.vb = T.ib = T.wp = T.wn = 0;
 // ---------------------------------------------------------------- render targets (rebuilt on resize)
 // The scene is drawn at `pix` pixels and scaled up to the window. frame() tunes it and the draw distance scale `det`
 // for 60 fps; both start where the last visit left them.
-const PIXMAX = 2560 * 1440, PIXMIN = mob ? 25e4 : 5e5, DETMIN = 0.4;
-let W = 0, H = 0, DW = 0, DH = 0, pix = +SV[1] || (LV > 1 ? 41e4 : mob ? 1280 * 720 : PIXMAX), det = +SV[2] || 1, dynN = 0, dynT = 0, dynG = 0, dynGN = 0, dynBad = 0, dynOk = 0, dynWait = 3;
+const PIXMAX = UL > 1 ? 7680 * 4320 : UL ? 4096 * 2304 : 2560 * 1440, PIXMIN = mob ? 25e4 : 5e5, DETMIN = 0.4;
+let W = 0, H = 0, DW = 0, DH = 0, pix = UL ? PIXMAX : +SV[1] || (LV > 1 ? 41e4 : mob ? 1280 * 720 : PIXMAX), det = +SV[2] || 1, dynN = 0, dynT = 0, dynG = 0, dynGN = 0, dynBad = 0, dynOk = 0, dynWait = 3;
 let passScene, passRays, passBlur, bgBlur, passPost, bgRays, bgPost, bloomPass = [], bloomBG = [], targets = [];
 const NB = 6;
 function resize() {
   DW = max(2, round(canvas.clientWidth * devicePixelRatio)); DH = max(2, round(canvas.clientHeight * devicePixelRatio));
-  const s = min(1, sqrt(pix / (DW * DH)));
+  const s = min(UL > 1 ? 2 : 1, sqrt(pix / (DW * DH)), 8192 / DW, 8192 / DH);
   const w = max(2, round(DW * s) & ~1), h = max(2, round(DH * s) & ~1);
   if (w === W && h === H) return;
   dynN = dynG = dynGN = 0; dynT = -300; // let the new size settle before measuring again
@@ -495,7 +498,7 @@ function render() {
   Q.writeBuffer(ubo, 0, UB);
   // the bear: more shells of fur the closer it is; none when it is far off or behind the camera
   const bx = BEAR.x - cx, by = BEAR.y + 0.8 - cy, bz = BEAR.z - cz, bd = sqrt(bx * bx + by * by + bz * bz);
-  const bsh = BEAR.sh || bd < 150 && bx * fx + by * fy + bz * fz > -3 ? BEAR.sh || max(3, round((bd < 7 ? 32 : bd < 16 ? 20 : bd < 40 ? 10 : 5) / (LV + 1))) : 0;
+  const bsh = BEAR.sh || bd < 150 && bx * fx + by * fy + bz * fz > -3 ? BEAR.sh || max(3, round((bd < 7 ? 32 : bd < 16 ? 20 : bd < 40 ? 10 : 5) * (UL ? 1.5 : 1) / (LV + 1))) : 0;
   bearU[BNB * 16] = bsh; bearU[BNB * 16 + 1] = 0.09; Q.writeBuffer(uboBear, 0, bearU); Q.writeBuffer(uboGhost, 0, ghostU);
   WT[0] = F[TIME]; Q.writeBuffer(uboW, 0, WT);
 
@@ -538,7 +541,8 @@ function render() {
   r.setPipeline(pBack); r.draw(4);
   if (GHOST.fade < 0.99 && GHOST.d < 150) {
     r.setBindGroup(1, bgGhost); r.setVertexBuffer(0, vbGhost); r.setIndexBuffer(ibGhost, 'uint32');
-    r.setPipeline(pGhostA); r.drawIndexed(nGhostI); r.setPipeline(pGhostZ); r.drawIndexed(nGhostI); r.setPipeline(pGhost); r.drawIndexed(nGhostI);
+    r.setPipeline(pGhostZ); r.drawIndexed(nGhostI); r.setPipeline(pGhost); r.drawIndexed(nGhostI);
+    r.setPipeline(pMote); r.setVertexBuffer(0, ibMote); r.draw(4, nMote);
   }
   r.setPipeline(pBub); r.setVertexBuffer(0, ibBubbles); r.draw(4, nBub);
   r.setPipeline(pGl); r.setVertexBuffer(0, ibGl); r.draw(4, nGl);
@@ -602,13 +606,14 @@ function frame(now) {
     else if (a > 17.6) { dynOk = 0; if (++dynBad > 1) { k = 15 / a; dynBad = 0; dynWait = min(dynWait * 2, 60); } }
     // at the display's rate there is no telling if there is room, so try a little more now and then
     else { dynBad = 0; if (a < 12.5) k = 15 / a; else if (++dynOk > dynWait) { k = 1.17; dynOk = 0; } }
+    if (UL) k = 1; // Ultra keeps its pixels whatever the frame time
     k = k < 0.5 ? 0.5 : k > 1.7 ? 1.7 : k; const top = min(PIXMAX, DW * DH), mid = max(top / 2, PIXMIN), was = pix + det;
     // too slow: pixels down to `mid` first, then draw distance, then the remaining pixels; faster goes back the same way
     if (k < 1 ? pix > mid || det <= DETMIN : pix < mid || det >= 1) {
       const end = k < 1 ? (det > DETMIN ? mid : PIXMIN) : det < 1 ? mid : top;
       pix *= k; if (k < 1 ? pix < end : pix > end) pix = end;
     } else { det *= sqrt(k); det = det < DETMIN ? DETMIN : det > 1 ? 1 : det; }
-    if (was !== pix + det) keep('abyssal', [LV, pix < top ? pix | 0 : '', det]); // nothing kept at full resolution
+    if (was !== pix + det) keep('abyssal', [LV, pix < top ? pix | 0 : '', det, SV[3] || '', UL || '']); // nothing kept at full resolution
     dynN = dynT = dynG = dynGN = 0; resize();
   }
   F[TIME] += dt;
@@ -695,7 +700,7 @@ const go = () => {
 };
 bDive.onclick = go; $('o').onclick = () => ui(true);
 // detail buttons: the current level is lit, the others reload the page with theirs
-$('q').querySelectorAll('button').forEach((b, i) => { if (i === 2 - LV) b.className = 'on'; else b.onclick = () => { keep('abyssal', 2 - i); location.reload(); }; });
+$('q').querySelectorAll('button').forEach((b, i) => { if (i < 3 ? i === 2 - LV && !UL : UL === i - 2) b.className = 'on'; else b.onclick = () => { keep('abyssal', i < 3 ? 2 - i : [0, '', '', '', i - 2]); location.reload(); }; });
 document.addEventListener('pointerlockchange', () => ui(!document.pointerLockElement));
 
 // draw the first frame and wait for the GPU to finish it (pipelines get compiled on first use) before the reveal
