@@ -28,6 +28,10 @@
   // dev.html#x,y,z,tx,ty,tz puts the camera at x,y,z looking at tx,ty,tz
   const hash = () => { const h = location.hash.slice(1).split(',').map(Number); if (h.length === 6 && !h.some(isNaN)) lookAt(...h); };
   addEventListener('hashchange', hash); hash();
+  // dev.html#b<metres>,<state> puts the bear that far along its path: state 0 walking, 1 sniffing, 2 looking, 3 standing;
+  // a third number draws that many shells of fur (1: the bare skin)
+  const bhash = () => { const h = location.hash.slice(2).split(',').map(Number); if (location.hash[1] !== 'b' || isNaN(h[0])) return; const b = BEAR, s = h[1] | 0; b.s = h[0]; b.mode = +(s > 0); b.kind = +(s === 2); b.v = s ? 0 : 1; b.sniff = +(s === 1); b.look = +(s === 2); b.t = 1e9; b.sh = h[2] | 0; };
+  addEventListener('hashchange', bhash); bhash();
   console.log('leaves', Wd.big.n, 'far', Wd.bigF.n, 'small', Wd.small.n, 'trees', Wd.trees.map((t) => t.n).join('+'), 'glints', nGl, 'terrain tris', T.start[256] * 2, 'props', Wd.props.map((t) => t.n).join('+'));
   addEventListener('keydown', (e) => {
     if (menu || e.repeat) return;

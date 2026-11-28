@@ -54,6 +54,12 @@ const ELDER = (() => {
   return { C, tips };
 })();
 
+// the bear's path: a loop around the elder tree (angle -> x, z); the generator keeps trees, rocks and mushrooms off it
+// (it swings out toward the first viewpoint, at angle 0.826 from the tree)
+const bearR = (t) => 15 + 1.6 * sin(3 * t + 1) + 10 * exp(-pow((t - 0.826) / 0.4, 2));
+const bearXZ = (t) => [ELDERP[0] + cos(t) * bearR(t), ELDERP[1] + sin(t) * bearR(t)];
+const nearBear = (x, z, d) => abs(hypot(x - ELDERP[0], z - ELDERP[1]) - bearR(atan2(z - ELDERP[1], x - ELDERP[0]))) < d;
+
 function primBuffer() {
   const a = [];
   for (const m of MESAS) a.push(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7]);
@@ -174,7 +180,7 @@ function makeWorld(D, T, flyPts, POSES) {
   };
   // woods: x, z, radius, density; clearings: x, z, radius
   const KELPZ = [[-30, -20, 22, 0.9], [36, -30, 24, 0.9], [40, 44, 26, 0.85], [-70, 60, 30, 0.8], [90, -70, 32, 0.8], [-100, -80, 32, 0.8], [0, 130, 26, 0.7], [110, 60, 30, 0.8], [-110, 10, 24, 0.8]];
-  const NOKELP = [[4, 2, 15], [-44, 30, 10], [-14, -56, 9], [-62, -48, 8], [10, 88, 12], [20, 18, 5], [-30, 23, 5], [-10, -30, 5], [-44, -38, 5], [2, 56, 5], [71, 12, 5], [ELDERP[0], ELDERP[1], 17]];
+  const NOKELP = [[4, 2, 15], [-44, 30, 10], [-14, -56, 9], [-62, -48, 8], [10, 88, 12], [20, 18, 5], [-30, 23, 5], [-10, -30, 5], [-44, -38, 5], [2, 56, 5], [71, 12, 5], [ELDERP[0], ELDERP[1], 19]];
   const kelpDens = (x, z) => {
     for (const p of NOKELP) if (hypot(x - p[0], z - p[1]) < p[2]) return 0;
     let d = 0.28 + sstep(0.45, 0.62, fbm(x * 0.022, 4, z * 0.022, 3)) * 0.45;
@@ -185,7 +191,7 @@ function makeWorld(D, T, flyPts, POSES) {
   rseed(1);
   const tryColumn = (x, z, kind, force, dens = 1) => {
     const key = floor(x / 6) * 4096 + floor(z / 6);
-    if (occ.has(key)) return;
+    if (occ.has(key) || nearBear(x, z, 3.5)) return;
     const f = floorsAt(x, z); const c = [];
     for (let i = 0; i < f.length; i += 2) if (f[i + 1] > 9) c.push(i);
     if (!c.length) return;
@@ -228,7 +234,7 @@ function makeWorld(D, T, flyPts, POSES) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2], ny = T.wn[k + 1];
     if (hypot(x, z) > 172 || y > -6) continue;
     const h = hot(x, z), zp = zoneP(x, z), u = rnd();
-    if (nearFly(x, y, z, 4) || hypot(x - ELDERP[0], z - ELDERP[1]) < 5 || nearPose(x, z, 8)) continue;
+    if (nearFly(x, y, z, 4) || hypot(x - ELDERP[0], z - ELDERP[1]) < 5 || nearPose(x, z, 8) || nearBear(x, z, 1)) continue;
     if (ny > 0.75 && u < 0.14 * h) cluster(x, y, z, 8 + rnd() * 14 | 0, 2, 1.0, 3.0, 0.16, 0.3, 0.9, 0.5);
     else if (ny > 0.6 && u < 0.14 * h + 0.07 * max(zp, h * 0.4)) cluster(x, y, z, 10 + rnd() * 18 | 0, zp > 0.3 ? (rnd() < 0.8 ? 3 : 4) : rnd() < 0.7 ? 2 : 4, 0.9, 2.6, 0.14, 0.28, 0.9, 0.4);
     else if (ny < -0.35 && u < 0.5 * max(zp, 0.35)) { // moss hanging under overhangs
@@ -269,7 +275,7 @@ function makeWorld(D, T, flyPts, POSES) {
   rseed(6);
   for (let i = 0; i < 13000; i++) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2];
-    if (hypot(x, z) > 170 || y > -8 || T.wn[k + 1] < -0.15 || rnd() > zw(x, z) || nearFly(x, y, z, 3)) continue;
+    if (hypot(x, z) > 170 || y > -8 || T.wn[k + 1] < -0.15 || rnd() > zw(x, z) || nearFly(x, y, z, 3) || nearBear(x, z, 1.6)) continue;
     const n0 = [T.wn[k], T.wn[k + 1], T.wn[k + 2]], [t1, t2] = tangent(n0), coral = rnd() < 0.3, cnt = coral ? 2 + rnd() * 5 | 0 : 3 + rnd() * 9 | 0, sd = rnd();
     for (let j = 0; j < cnt; j++) {
       const a = rr(-1, 1) * (0.5 + cnt * 0.13), b = rr(-1, 1) * (0.5 + cnt * 0.13);
@@ -288,7 +294,7 @@ function makeWorld(D, T, flyPts, POSES) {
     let made = 0;
     for (let i = 0; i < 400000 && made < g[3]; i++) {
       const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2];
-      if (hypot(x - g[0], z - g[1]) > g[2] || y > -14 || T.wn[k + 1] < -0.1 || nearFly(x, y, z, 2.2)) continue;
+      if (hypot(x - g[0], z - g[1]) > g[2] || y > -14 || T.wn[k + 1] < -0.1 || nearFly(x, y, z, 2.2) || nearBear(x, z, 1.6)) continue;
       made++;
       const coral = rnd() < 0.25, nx = T.wn[k], ny = T.wn[k + 1] + (coral ? 0.9 : 1.6), nz = T.wn[k + 2], l = hypot(nx, ny, nz);
       const sc = coral ? rr(0.5, 1.4) : rr(0.4, 1.3) * (rnd() < 0.15 ? 2.2 : 1);
@@ -298,7 +304,7 @@ function makeWorld(D, T, flyPts, POSES) {
   // --- rocks scattered on the ground and set into the rock faces
   rseed(9);
   for (let i = 0; i < 2600; i++) {
-    const k = pickV(); if (T.wn[k + 1] < 0.7 || hypot(T.wp[k], T.wp[k + 2]) > 170 || nearFly(T.wp[k], T.wp[k + 1], T.wp[k + 2], 6)) continue;
+    const k = pickV(); if (T.wn[k + 1] < 0.7 || hypot(T.wp[k], T.wp[k + 2]) > 170 || nearFly(T.wp[k], T.wp[k + 1], T.wp[k + 2], 6) || nearBear(T.wp[k], T.wp[k + 2], 1.8)) continue;
     const sc = rr(0.25, 1.3) * (rnd() < 0.1 ? 2 : 1);
     solid(rnd() * 4 | 0, T.wp[k], T.wp[k + 1] + sc * 0.2, T.wp[k + 2], sc, qRand(), 1, rnd(), 1, 0);
   }
@@ -306,7 +312,7 @@ function makeWorld(D, T, flyPts, POSES) {
   rseed(10);
   for (let i = 0; i < 60000; i++) {
     const k = pickV(), x = T.wp[k], y = T.wp[k + 1], z = T.wp[k + 2], ny = T.wn[k + 1];
-    if (hypot(x, z) > 172 || y > -3 || (ny > 0.8 && rnd() < 0.6) || nearFly(x, y, z, 3.5)) continue;
+    if (hypot(x, z) > 172 || y > -3 || (ny > 0.8 && rnd() < 0.6) || nearFly(x, y, z, 3.5) || nearBear(x, z, 2.2)) continue;
     const sc = (0.35 + 2.1 * pow(rnd(), 2.6)) * (ny > 0.8 ? 0.5 : 1), q = qRand();
     chunks[(sc > 1.15 ? 3 : 0) + (rnd() * 3 | 0)][cellOf(x, z)].push(x - T.wn[k] * sc * 0.3, y - ny * sc * 0.3, z - T.wn[k + 2] * sc * 0.3, sc, q[0], q[1], q[2], q[3], 1, rnd(), sc > 1.15 ? 0 : 96, 0);
   }

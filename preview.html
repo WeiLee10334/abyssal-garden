@@ -1965,6 +1965,9 @@ fn strands(uv: vec2f, D: f32, h: f32, tuft: f32) -> f32 {
   var mid = mix(vec3f(.17, .11, .064), vec3f(.08, .051, .032), leg);
   mid = mix(mid, vec3f(.33, .245, .155), muz);
   mid *= 1. - .4 * ss(.04, .02, length(vec3f(hv.x, hv.y, abs(hv.z)) / hl - EYE) * hl);   // dark around the eyes
+  // mouth: a dark line where the lips meet, and the cleft from the nose down to it
+  let lip = .775 + (1.35 - i.rp.x) * .14;
+  mid *= 1. - .7 * max(ss(.008, .003, abs(i.rp.y - lip)) * ss(1.16, 1.2, i.rp.x), ss(.006, .002, abs(i.rp.z)) * ss(1.34, 1.35, i.rp.x) * ss(.80, .795, i.rp.y) * ss(lip - .004, lip, i.rp.y));
   // where the coat is short (muzzle, paws) the skin layer already shows the coat colour, not dark underfur
   let hc = max(h, ss(.5, .1, fl) * .62);
   let tip = mix(mid * 1.35, vec3f(.37, .28, .175), top * .85);

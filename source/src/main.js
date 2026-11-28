@@ -70,8 +70,8 @@ const tDetail = tex(1024, 1024, 'rgba8unorm', TU.RENDER_ATTACHMENT | TU.TEXTURE_
 const tVol = tex(NX / 2, NY / 2, 'rg8unorm', TU.TEXTURE_BINDING | TU.COPY_DST, { d: NZ / 2 });
 const tMap = tex(512, 512, 'rgba8unorm', TU.TEXTURE_BINDING | TU.COPY_DST);
 
-const UB = new Float32Array(60), UBS = new Float32Array(60);
-const ubo = device.createBuffer({ size: 240, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 240, usage: BU.UNIFORM | BU.COPY_DST });
+const UB = new Float32Array(64), UBS = new Float32Array(64);
+const ubo = device.createBuffer({ size: 256, usage: BU.UNIFORM | BU.COPY_DST }), uboS = device.createBuffer({ size: 256, usage: BU.UNIFORM | BU.COPY_DST });
 const WT = new Float32Array(4), uboW = device.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
 
 const VF = SS.VERTEX | SS.FRAGMENT;
@@ -133,6 +133,13 @@ const pSnow = scenePipe(mSpr, 'vsSnow', 'fsSnow', [ibSnow], { strip: true, blend
 const pGl = scenePipe(mLeaf, 'vsGl', 'fsGl', [ibBub], { strip: true, blend: ADD, constants: { ROWS: 7 } });
 const pSolidSh = shadowPipe(mSolid, 'vs', [vbSolid, ibSolid]), pTerrSh = shadowPipe(mSolid, 'vs', [vbSolid, ibSolid], { cull: 'front' });
 const pLeafSh = shadowPipe(mLeaf, 'vs', [ibLeaf], { strip: true, constants: { ROWS: 3 } });
+// the bear: skinned (bone matrices in bind group 1), drawn once per shell of fur; with anti-aliasing the strands'
+// soft edges become sample coverage, without it they are cut at half
+const bglBear = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: VF, buffer: {} }] }), mBear = mod(W_BEAR);
+const pBear = device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bglBear] }),
+  vertex: { module: mBear, entryPoint: 'vs', buffers: [{ arrayStride: 20, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'uint8x4')] }] },
+  fragment: { module: mBear, entryPoint: 'fs', targets: [{ format: HDR }] }, primitive: { topology: 'triangle-list', cullMode: 'back' },
+  depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: AA, alphaToCoverageEnabled: AA > 1 } });
 
 const mWater = mod(W_WATER);
 const pWater = device.createRenderPipeline({ layout: 'auto', vertex: { module: mWater, entryPoint: 'vs' }, fragment: { module: mWater, entryPoint: 'fs', targets: [{ format: HDR }] } });
@@ -217,9 +224,9 @@ const T = buildTerrain(D);
 // the three tree shapes: built first, the world generator hangs the foliage on their branch tips
 const TREES = [0, 1, 2].map(meshTree);
 
-// preset viewpoints (position, look-at), keys 1-6; the world generator dresses the scene around them
+// preset viewpoints (position, look-at), keys 1-6 (7 goes to the bear); the world generator dresses the scene around them
 const POSES = [
-  [20, 1.6, 18, -4, -24, -8],       // the elder tree
+  [20, 1.9, 18, -4, -31, -8],       // the elder tree (the bear passes in front of it)
   [-30, 2.2, 23, -44, -35, 30],     // shrine gate
   [-10, 1.6, -30, -14, -36, -56],   // moss arch
   [-44, 1.3, -38, -62, -41, -50],   // mushroom grove
@@ -293,6 +300,7 @@ for (const p of POSES) flyPts.push([p[0], -40, p[2]]);
 await say(tr('Growing the forest…', '種下森林…'), 0.73, 2500);
 const Wd = makeWorld(D, T, flyPts, POSES);
 for (const p of POSES) p[1] += Wd.gy(p[0], p[2]);
+bearInit(Wd.gy, POSES[0][0], POSES[0][2]);
 D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 200 MB)
 
 await say(tr('Raising the elder tree…', '立起神木…'), 0.94, 1200);
@@ -320,6 +328,10 @@ const ibFish = buf(Wd.fish, BU.VERTEX), ibManta = buf(Wd.mantas, BU.VERTEX), ibB
 const ibGl = buf(Wd.glints, BU.VERTEX), nGl = Wd.glints.length / 8;
 const nFish = Wd.fish.length / 8, nManta = Wd.mantas.length / 8, nBub = Wd.bubbles.length / 8, nSnow = Wd.snow.length / 4;
 const MANTA = meshes[12], FISH = meshes[13];
+const BEARM = meshBear(), vbBear = buf(new Uint8Array(BEARM.vb), BU.VERTEX), ibBear = buf(BEARM.ib, BU.INDEX), nBearI = BEARM.ib.length;
+const uboBear = device.createBuffer({ size: bearU.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
+const bgBear = device.createBindGroup({ layout: bglBear, entries: [{ binding: 0, resource: { buffer: uboBear } }] });
+BEARM.vb = BEARM.ib = 0;
 Q.writeTexture({ texture: tVol }, Wd.volD, { bytesPerRow: NX, rowsPerImage: NY / 2 }, [NX / 2, NY / 2, NZ / 2]);
 Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
 
@@ -413,7 +425,9 @@ if (hasTS) {
 }
 
 // ---------------------------------------------------------------- frame
-let hud = false;
+let hud = false, bview = 0;
+// key 7: where the camera goes to watch the bear (ahead, to its left, above the ground; then what it looks at: ahead, height)
+const BVIEW = [[0.2, -3.4, 0.95, 0.15, 0.7], [3.0, -1.9, 0.8, 0.4, 0.7], [-2.8, -2.2, 1.1, 0, 0.75], [2.6, -0.9, 0.8, 1.15, 0.82]];
 let kf = 0, kb = 0, kl = 0, kr = 0, ku = 0, kd = 0, ks = 0, mdx = 0, mdy = 0, lkx = 0, lky = 0, l2x = 0, l2y = 0, hN = 0, hMax = 0, hMin = 1e9, hPer = 1e9, hLate = 0, hTot = 0, tId = -1, tN = 0, tx0 = 0, ty0 = 0, tx = 0, ty = 0;
 const TANH = 0.6, NEAR = 0.1, EXPO = 0.62, RAYS = 0.54;
 const submitList = [null];
@@ -466,7 +480,12 @@ function render() {
   m[51] = zt * zt * (3 - 2 * zt);
   let ek = (-cy - 8) / 26; ek = ek < 0 ? 0 : ek > 1 ? 1 : ek;
   m[56] = EXPO * (0.6 + 0.4 * ek); m[57] = RAYS; m[58] = det;
+  m[60] = BEAR.x; m[61] = BEAR.y; m[62] = BEAR.z; m[63] = BEAR.hd;
   Q.writeBuffer(ubo, 0, UB);
+  // the bear: more shells of fur the closer it is; none when it is far off or behind the camera
+  const bx = BEAR.x - cx, by = BEAR.y + 0.8 - cy, bz = BEAR.z - cz, bd = sqrt(bx * bx + by * by + bz * bz);
+  const bsh = BEAR.sh || bd < 150 && bx * fx + by * fy + bz * fz > -3 ? BEAR.sh || max(3, round((bd < 7 ? 32 : bd < 16 ? 20 : bd < 40 ? 10 : 5) / (LV + 1))) : 0;
+  bearU[BNB * 16] = bsh; bearU[BNB * 16 + 1] = 0.09; Q.writeBuffer(uboBear, 0, bearU);
   WT[0] = F[TIME]; Q.writeBuffer(uboW, 0, WT);
 
   { let cr = floor((cz - OZ) / CELLW) | 0; cr = cr < 0 ? 0 : cr > CELLS - 1 ? CELLS - 1 : cr; let n = 0; rowOrd[n++] = cr; for (let d = 1; d < CELLS; d++) { if (cr - d >= 0) rowOrd[n++] = cr - d; if (cr + d < CELLS) rowOrd[n++] = cr + d; } }
@@ -498,6 +517,7 @@ function render() {
   for (let i = 0; i < 3; i++) { r.setVertexBuffer(1, ibTree[i]); drawCells(r, Wd.trees[i].start, Wd.trees[i].lo, Wd.trees[i].hi, 14, meshes[26 + i], 0, 0, 165); }
   r.setPipeline(pManta); r.setVertexBuffer(1, ibManta); r.drawIndexed(MANTA.ib.length, nManta, MANTA.i0, MANTA.v0, 0);
   r.setPipeline(pFish); r.setVertexBuffer(1, ibFish); r.drawIndexed(FISH.ib.length, nFish, FISH.i0, FISH.v0, 0);
+  if (bsh) { r.setPipeline(pBear); r.setBindGroup(1, bgBear); r.setVertexBuffer(0, vbBear); r.setIndexBuffer(ibBear, 'uint32'); r.drawIndexed(nBearI, bsh); }
   // leaves and plants: 9-row blades up close, 5 rows mid-range, a decimated set far away
   r.setPipeline(pLeaf); r.setVertexBuffer(0, ibBig); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 18, 0, 24);
   r.setPipeline(pLeaf5); drawCells(r, Wd.big.start, Wd.big.lo, Wd.big.hi, 5, false, 10, 24, 58);
@@ -577,6 +597,7 @@ function frame(now) {
     dynN = dynT = dynG = dynGN = 0; resize();
   }
   F[TIME] += dt;
+  bearStep(dt, F[CX], F[CY], F[CZ]);
   {
     // touch: holding the finger away from where it went down keeps turning, like a joystick
     if (tId >= 0) {
@@ -615,6 +636,7 @@ const key = (e, v) => {
       else if (e.code === 'KeyM') mute();
       else if (e.code === 'Escape') ui(true);
       else if (e.code >= 'Digit1' && e.code <= 'Digit6') lookAt(...POSES[e.code.charCodeAt(5) - 49]);
+      else if (e.code === 'Digit7') { const v = BVIEW[bview++ % 4], b = BEAR; lookAt(b.x + b.fx * v[0] - b.fz * v[1], b.y + v[2], b.z + b.fz * v[0] + b.fx * v[1], b.x + b.fx * v[3], b.y + v[4], b.z + b.fz * v[3]); }
     }
   }
 };
