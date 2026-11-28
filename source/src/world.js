@@ -58,7 +58,10 @@ const ELDER = (() => {
 // (it swings out toward the first viewpoint, at angle 0.826 from the tree)
 const bearR = (t) => 15 + 1.6 * sin(3 * t + 1) + 10 * exp(-pow((t - 0.826) / 0.4, 2));
 const bearXZ = (t) => [ELDERP[0] + cos(t) * bearR(t), ELDERP[1] + sin(t) * bearR(t)];
-const nearBear = (x, z, d) => abs(hypot(x - ELDERP[0], z - ELDERP[1]) - bearR(atan2(z - ELDERP[1], x - ELDERP[0]))) < d;
+// the ground kept clear for the ghost: under the shrine gate and along the line of sight from viewpoint 2
+const GWAY = [-44, 30, -33, 24.5];
+const nearGhost = (x, z, d) => { const ax = GWAY[2] - GWAY[0], az = GWAY[3] - GWAY[1], t = clamp(((x - GWAY[0]) * ax + (z - GWAY[1]) * az) / (ax * ax + az * az), 0, 1); return hypot(x - GWAY[0] - ax * t, z - GWAY[1] - az * t) < d; };
+const nearBear = (x, z, d) => abs(hypot(x - ELDERP[0], z - ELDERP[1]) - bearR(atan2(z - ELDERP[1], x - ELDERP[0]))) < d || nearGhost(x, z, d + 1.2);
 
 function primBuffer() {
   const a = [];

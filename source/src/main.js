@@ -140,6 +140,13 @@ const pBear = device.createRenderPipeline({ layout: device.createPipelineLayout(
   vertex: { module: mBear, entryPoint: 'vs', buffers: [{ arrayStride: 20, attributes: [A(0, 0, 'float32x3'), A(1, 12, 'snorm8x4'), A(2, 16, 'uint8x4')] }] },
   fragment: { module: mBear, entryPoint: 'fs', targets: [{ format: HDR }] }, primitive: { topology: 'triangle-list', cullMode: 'back' },
   depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: AA, alphaToCoverageEnabled: AA > 1 } });
+// the ghost: a glow behind him, then his depth alone, then only his nearest surface blended over the scene, so he never
+// shows through himself
+const mGhost = mod(W_GHOST), ghostPipe = (fsE, tgt, dw, vsE = 'vs') => device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [bgl0, bglBear] }),
+  vertex: { module: mGhost, entryPoint: vsE, buffers: [vbSolid] }, fragment: { module: mGhost, entryPoint: fsE, targets: [tgt] }, primitive: { topology: 'triangle-list', cullMode: 'back' },
+  depthStencil: { format: DEPTH, depthWriteEnabled: dw, depthCompare: dw ? 'greater' : 'greater-equal' }, multisample: { count: AA } });
+const pGhostZ = ghostPipe('fsZ', { format: HDR, writeMask: 0 }, true), GBL = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
+const pGhost = ghostPipe('fs', { format: HDR, blend: GBL }, false), pGhostA = ghostPipe('fsA', { format: HDR, blend: GBL }, false, 'vsA');
 
 const mWater = mod(W_WATER);
 const pWater = device.createRenderPipeline({ layout: 'auto', vertex: { module: mWater, entryPoint: 'vs' }, fragment: { module: mWater, entryPoint: 'fs', targets: [{ format: HDR }] } });
@@ -227,7 +234,7 @@ const TREES = [0, 1, 2].map(meshTree);
 // preset viewpoints (position, look-at), keys 1-6 (7 goes to the bear); the world generator dresses the scene around them
 const POSES = [
   [20, 1.9, 18, -4, -31, -8],       // the elder tree (the bear passes in front of it)
-  [-30, 2.2, 23, -44, -35, 30],     // shrine gate
+  [-32.4, 2.2, 24.2, -44, -36.5, 30], // shrine gate, and the ghost under it
   [-10, 1.6, -30, -14, -36, -56],   // moss arch
   [-44, 1.3, -38, -62, -41, -50],   // mushroom grove
   [2, 1.5, 56, 10, -35, 90],        // blue glade
@@ -301,6 +308,7 @@ await say(tr('Growing the forest…', '種下森林…'), 0.73, 2500);
 const Wd = makeWorld(D, T, flyPts, POSES);
 for (const p of POSES) p[1] += Wd.gy(p[0], p[2]);
 bearInit(Wd.gy, POSES[0][0], POSES[0][2]);
+GHOST.y = Wd.gy(GHOSTP[0], GHOSTP[1]);
 D = Wd.gy = T.smp = null; // with gy goes the generator's working memory (about 200 MB)
 
 await say(tr('Raising the elder tree…', '立起神木…'), 0.94, 1200);
@@ -332,6 +340,9 @@ const BEARM = meshBear(), vbBear = buf(new Uint8Array(BEARM.vb), BU.VERTEX), ibB
 const uboBear = device.createBuffer({ size: bearU.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
 const bgBear = device.createBindGroup({ layout: bglBear, entries: [{ binding: 0, resource: { buffer: uboBear } }] });
 BEARM.vb = BEARM.ib = 0;
+const GHOSTM = meshGhost(), vbGhost = buf(new Uint8Array(GHOSTM.vb), BU.VERTEX), ibGhost = buf(GHOSTM.ib, BU.INDEX), nGhostI = GHOSTM.ib.length;
+const uboGhost = device.createBuffer({ size: 32, usage: BU.UNIFORM | BU.COPY_DST }), bgGhost = device.createBindGroup({ layout: bglBear, entries: [{ binding: 0, resource: { buffer: uboGhost } }] });
+GHOSTM.vb = GHOSTM.ib = 0;
 Q.writeTexture({ texture: tVol }, Wd.volD, { bytesPerRow: NX, rowsPerImage: NY / 2 }, [NX / 2, NY / 2, NZ / 2]);
 Q.writeTexture({ texture: tMap }, Wd.gm, { bytesPerRow: 2048 }, [512, 512]);
 
@@ -485,7 +496,7 @@ function render() {
   // the bear: more shells of fur the closer it is; none when it is far off or behind the camera
   const bx = BEAR.x - cx, by = BEAR.y + 0.8 - cy, bz = BEAR.z - cz, bd = sqrt(bx * bx + by * by + bz * bz);
   const bsh = BEAR.sh || bd < 150 && bx * fx + by * fy + bz * fz > -3 ? BEAR.sh || max(3, round((bd < 7 ? 32 : bd < 16 ? 20 : bd < 40 ? 10 : 5) / (LV + 1))) : 0;
-  bearU[BNB * 16] = bsh; bearU[BNB * 16 + 1] = 0.09; Q.writeBuffer(uboBear, 0, bearU);
+  bearU[BNB * 16] = bsh; bearU[BNB * 16 + 1] = 0.09; Q.writeBuffer(uboBear, 0, bearU); Q.writeBuffer(uboGhost, 0, ghostU);
   WT[0] = F[TIME]; Q.writeBuffer(uboW, 0, WT);
 
   { let cr = floor((cz - OZ) / CELLW) | 0; cr = cr < 0 ? 0 : cr > CELLS - 1 ? CELLS - 1 : cr; let n = 0; rowOrd[n++] = cr; for (let d = 1; d < CELLS; d++) { if (cr - d >= 0) rowOrd[n++] = cr - d; if (cr + d < CELLS) rowOrd[n++] = cr + d; } }
@@ -525,6 +536,10 @@ function render() {
   r.setPipeline(pLeafS); r.setVertexBuffer(0, ibSmall); drawCells(r, Wd.small.start, Wd.small.lo, Wd.small.hi, 1.5, false, 6, 0, 70);
   r.setPipeline(pSurf); r.draw(4);
   r.setPipeline(pBack); r.draw(4);
+  if (GHOST.fade < 0.99 && GHOST.d < 150) {
+    r.setBindGroup(1, bgGhost); r.setVertexBuffer(0, vbGhost); r.setIndexBuffer(ibGhost, 'uint32');
+    r.setPipeline(pGhostA); r.drawIndexed(nGhostI); r.setPipeline(pGhostZ); r.drawIndexed(nGhostI); r.setPipeline(pGhost); r.drawIndexed(nGhostI);
+  }
   r.setPipeline(pBub); r.setVertexBuffer(0, ibBubbles); r.draw(4, nBub);
   r.setPipeline(pGl); r.setVertexBuffer(0, ibGl); r.draw(4, nGl);
   r.setPipeline(pSnow); r.setVertexBuffer(0, ibSnowB); r.draw(4, nSnow);
@@ -598,6 +613,7 @@ function frame(now) {
   }
   F[TIME] += dt;
   bearStep(dt, F[CX], F[CY], F[CZ]);
+  ghostStep(dt, F[CX], F[CY], F[CZ]);
   {
     // touch: holding the finger away from where it went down keeps turning, like a joystick
     if (tId >= 0) {

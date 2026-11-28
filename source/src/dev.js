@@ -32,6 +32,9 @@
   // a third number draws that many shells of fur (1: the bare skin)
   const bhash = () => { const h = location.hash.slice(2).split(',').map(Number); if (location.hash[1] !== 'b' || isNaN(h[0])) return; const b = BEAR, s = h[1] | 0; b.s = h[0]; b.mode = +(s > 0); b.kind = +(s === 2); b.v = s ? 0 : 1; b.sniff = +(s === 1); b.look = +(s === 2); b.t = 1e9; b.sh = h[2] | 0; };
   addEventListener('hashchange', bhash); bhash();
+  // dev.html#g<metres>,<angle>,<height> puts the camera that far in front of the ghost (angle in radians off his front), looking at him
+  const ghash = () => { const h = location.hash.slice(2).split(',').map(Number); if (location.hash[1] !== 'g' || isNaN(h[0])) return; const a = GHOSTYAW + (h[1] || 0); lookAt(GHOSTP[0] + cos(a) * h[0], GHOST.y + (h[2] || 1.5), GHOSTP[1] - sin(a) * h[0], GHOSTP[0], GHOST.y + 1.15, GHOSTP[1]); };
+  addEventListener('hashchange', ghash); ghash(); window.GHOST = GHOST;
   console.log('leaves', Wd.big.n, 'far', Wd.bigF.n, 'small', Wd.small.n, 'trees', Wd.trees.map((t) => t.n).join('+'), 'glints', nGl, 'terrain tris', T.start[256] * 2, 'props', Wd.props.map((t) => t.n).join('+'));
   addEventListener('keydown', (e) => {
     if (menu || e.repeat) return;

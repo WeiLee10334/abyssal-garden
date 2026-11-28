@@ -2253,7 +2253,7 @@ fn gpos(i: GI, puff: f32) -> GO {
   return o;
 }
 @vertex fn vs(i: GI) -> GO { return gpos(i, 0.); }
-@vertex fn vsA(i: GI) -> GO { return gpos(i, .2); }
+@vertex fn vsA(i: GI) -> GO { return gpos(i, .14); }
 // x: how much of him is there at this point, y: the glowing edge where he is coming apart
 fn there(i: GO) -> vec2f {
   let t = g.cam.w; let d = u.k.x; let y = i.rp.y;
@@ -2276,7 +2276,7 @@ fn lum(i: GO, N: vec3f, z: f32) -> f32 {
 @fragment fn fsA(i: GO) -> @location(0) vec4f {
   let te = there(i);
   let N = normalize(i.n); let V = normalize(g.cam.xyz - i.wp); let z = zone(i.wp);
-  let a = pow(abs(dot(N, V)), 2.5) * te.x * lum(i, N, z) * .55;
+  let a = pow(abs(dot(N, V)), 2.5) * te.x * lum(i, N, z) * .2;
   let d = length(i.wp - g.cam.xyz);
   return vec4f(vec3f(.45, .78, .88) * a * exp(-SIG.g * d), 0.);
 }
@@ -2291,7 +2291,7 @@ fn lum(i: GO, N: vec3f, z: f32) -> f32 {
   let cold = vec3f(.45, .78, .88);
   // dark iron and cloth, barely lit by the forest; a cold light of his own along every edge, as bright as the place is
   let la = lum(i, N, z);
-  var c = vec3f(.028, .04, .048) * (E + am * 1.6) + cold * (.1 + fr * 2.6 + te.y * 5. + i.m * .6) * la;
+  var c = vec3f(.028, .04, .048) * (E + am * 1.6) + cold * (.05 + fr * 2. + te.y * 5. + i.m * .5) * la;
   // eyes in the shadow of the helmet
   let eye = ss(.022, .007, length(vec3f(i.rp.x - .108, i.rp.y - 1.622, abs(i.rp.z) - .036)));
   c += vec3f(.6, .95, 1.) * eye * la * 16.;
