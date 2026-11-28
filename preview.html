@@ -1822,7 +1822,7 @@ function meshFish() {
 
 // joints: 0-3 spine from pelvis to chest, 4 neck base, 5 head base, 6 snout tip, then per leg (left fore, right
 // fore, left hind, right hind): shoulder/hip, elbow/knee, wrist/ankle, toe tip
-const BJ = [[-0.80, 0.93, 0], [-0.38, 1.02, 0], [0.05, 1.05, 0], [0.50, 1.04, 0], [0.70, 0.99, 0], [0.94, 0.93, 0], [1.37, 0.80, 0]];
+const BJ = [[-0.80, 0.93, 0], [-0.38, 1.02, 0], [0.05, 1.05, 0], [0.50, 1.04, 0], [0.70, 0.99, 0], [0.94, 0.93, 0], [1.33, 0.80, 0]];
 for (const L of [[[0.58, 0.82, 0.18], [0.40, 0.50, 0.22], [0.50, 0.13, 0.24], [0.67, 0.03, 0.24]], [[-0.68, 0.82, 0.18], [-0.50, 0.46, 0.23], [-0.74, 0.15, 0.24], [-0.50, 0.03, 0.24]]])
   for (const s of [1, -1]) for (const p of L) BJ.push([p[0], p[1], p[2] * s]);
 // bones (joint, joint): 0 pelvis, 1 loin, 2 chest, 3 neck, 4 head, then upper / lower / foot for each leg
@@ -1838,18 +1838,18 @@ const BCAP = [
   [3, 0.64, 0.97, 0, 0.31, 0.94, 0.93, 0, 0.25, 1.2], [3, 0.70, 0.81, 0, 0.22, 0.95, 0.83, 0, 0.17, 1.1],      // neck, throat
   [4, 0.96, 0.95, 0, 0.21, 1.10, 0.92, 0, 0.19, 0.75],                                                         // skull
   [4, 1.14, 0.955, 0, 0.115, 1.19, 0.93, 0, 0.10, 0.3],                                                        // brow: a steep forehead over the muzzle
-  [4, 1.18, 0.86, 0, 0.105, 1.345, 0.815, 0, 0.085, 0.2], [4, 1.12, 0.80, 0, 0.09, 1.31, 0.775, 0, 0.065, 0.2], // muzzle, jaw
-  [4, 1.375, 0.825, 0, 0.05, 1.395, 0.82, 0, 0.042, 0],                                                        // nose
+  [4, 1.18, 0.86, 0, 0.10, 1.30, 0.825, 0, 0.08, 0.2], [4, 1.12, 0.80, 0, 0.088, 1.27, 0.78, 0, 0.064, 0.2],  // muzzle, jaw
+  [4, 1.33, 0.835, 0, 0.05, 1.352, 0.83, 0, 0.042, 0],                                                         // nose
   [0, -0.96, 0.93, 0, 0.06, -1.04, 0.87, 0, 0.04, 0.8],                                                         // tail
 ];
 for (const s of [1, -1]) {
   BCAP.push([4, 1.04, 0.88, s * 0.10, 0.125, 1.12, 0.86, s * 0.09, 0.10, 0.8], [4, 0.985, 1.115, s * 0.185, 0.066, 0.965, 1.18, s * 0.215, 0.058, 0.4]); // cheek, ear
   const f = s > 0 ? 5 : 8, h = s > 0 ? 11 : 14;
-  BCAP.push([f, 0.56, 0.86, s * 0.15, 0.19, 0.42, 0.56, s * 0.215, 0.16, 1], [f + 1, 0.42, 0.54, s * 0.225, 0.155, 0.50, 0.17, s * 0.24, 0.118, 0.8], [f + 2, 0.50, 0.11, s * 0.24, 0.11, 0.65, 0.075, s * 0.24, 0.098, 0.35],
-    [h, -0.68, 0.84, s * 0.15, 0.235, -0.52, 0.48, s * 0.225, 0.175, 1], [h + 1, -0.52, 0.46, s * 0.235, 0.165, -0.72, 0.18, s * 0.24, 0.115, 0.8], [h + 2, -0.74, 0.10, s * 0.24, 0.10, -0.51, 0.07, s * 0.24, 0.095, 0.35]);
+  BCAP.push([f, 0.56, 0.86, s * 0.15, 0.19, 0.42, 0.56, s * 0.215, 0.165, 1], [f + 1, 0.42, 0.54, s * 0.225, 0.17, 0.50, 0.17, s * 0.24, 0.135, 0.8], [f + 2, 0.50, 0.11, s * 0.24, 0.125, 0.65, 0.085, s * 0.24, 0.11, 0.35],
+    [h, -0.68, 0.84, s * 0.15, 0.235, -0.52, 0.48, s * 0.225, 0.18, 1], [h + 1, -0.52, 0.46, s * 0.235, 0.175, -0.72, 0.18, s * 0.24, 0.13, 0.8], [h + 2, -0.74, 0.10, s * 0.24, 0.11, -0.51, 0.08, s * 0.24, 0.105, 0.35]);
 }
 // the eyes sit where the head's surface faces this direction from its centre (z mirrored)
-const BHEAD = [1.10, 0.92, 0], BEYE = (() => { const v = [0.115, 0.055, 0.075], l = hypot(...v); return v.map((c) => c / l); })();
+const BHEAD = [1.10, 0.92, 0], BEYE = (() => { const v = [0.10, 0.055, 0.075], l = hypot(...v); return v.map((c) => c / l); })();
 
 // ---------------------------------------------------------------- body mesh: capsule SDF -> surface nets -> skin weights
 // vertex (20 bytes): rest position, normal + fur length / 1.3, two bones + the weight of the first
@@ -1922,11 +1922,15 @@ struct BO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   return o;
 }
 fn h21(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
-// strands on a grid of D cells per metre: one per cell, of its own length, thinner toward the tip
-fn strands(uv: vec2f, D: f32, h: f32) -> f32 {
+fn vn2(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3. - 2. * f);
+  return mix(mix(h21(i), h21(i + vec2f(1., 0.)), u.x), mix(h21(i + vec2f(0., 1.)), h21(i + vec2f(1., 1.)), u.x), u.y);
+}
+// strands on a grid of D cells per metre: one per cell, of its own length (longer in a tuft), thinner toward the tip
+fn strands(uv: vec2f, D: f32, h: f32, tuft: f32) -> f32 {
   let q = uv * D; let c = floor(q);
   let f = fract(q) - .5 - (vec2f(h21(c), h21(c + 17.3)) - .5) * .5;
-  let rad = .64 * pow(max(1. - h / (.5 + .5 * h21(c + 5.1)), 0.), .6);
+  let rad = .64 * pow(max(1. - h / ((.35 + .65 * h21(c + 5.1)) * mix(.5, 1., tuft)), 0.), .6);
   return ss(rad, rad - .18, length(f));
 }
 @fragment fn fs(i: BO) -> @location(0) vec4f {
@@ -1937,15 +1941,18 @@ fn strands(uv: vec2f, D: f32, h: f32) -> f32 {
   // eyes and nose: painted on the skin where the rest-pose head faces them
   let hv = i.rp - HC; let hl = length(hv);
   let eye = ss(.021, .015, length(vec3f(hv.x, hv.y, abs(hv.z)) / hl - EYE) * hl);
-  let nose = ss(1.372, 1.386, i.rp.x);
+  let nose = ss(1.328, 1.342, i.rp.x) * ss(.785, .80, i.rp.y) * ss(.052, .042, abs(i.rp.z));
+  // pattern coordinates: rest space, seen along the axis the skin faces most
+  let an = abs(i.rn);
+  var uv = i.rp.xy; if (an.x > an.y && an.x > an.z) { uv = i.rp.zy; } else if (an.y > an.z) { uv = i.rp.xz; }
+  // tufts: patches a few centimetres across where the strands are longer and catch more light
+  let tuft = vn2(uv * 34.) * .65 + vn2(uv * 11.) * .35;
   var al = 1.;
   if (h > 0.) {
-    if (fl < .03 || eye > 0.) { al = 0.; } else {
-      // strand pattern in rest space, seen along the axis the skin faces most; coarser with distance
-      let an = abs(i.rn);
-      var uv = i.rp.xy; if (an.x > an.y && an.x > an.z) { uv = i.rp.zy; } else if (an.y > an.z) { uv = i.rp.xz; }
-      let l = log2(max(dist / 3.5, 1.)); let l0 = floor(l); let D = 230. / exp2(l0);
-      al = mix(strands(uv, D, h), strands(uv, D * .5, h), l - l0);
+    if (fl < .03 || eye > 0. || nose > 0.) { al = 0.; } else {
+      // strands get coarser with distance
+      let l = log2(max(dist / 3., 1.)); let l0 = floor(l); let D = 150. / exp2(l0);
+      al = mix(strands(uv, D, h, tuft), strands(uv, D * .5, h, tuft), l - l0);
     }
   }
   if (al < ${AA > 1 ? '.03' : '.5'}) { discard; }
@@ -1955,11 +1962,12 @@ fn strands(uv: vec2f, D: f32, h: f32) -> f32 {
   let leg = ss(.62, .30, i.rp.y);
   let muz = ss(1.12, 1.24, i.rp.x);
   let top = ss(.86, 1.08, i.rp.y) * ss(1.05, .8, i.rp.x);
-  var mid = mix(vec3f(.25, .16, .085), vec3f(.115, .07, .04), leg);
-  mid = mix(mid, vec3f(.40, .29, .17), muz);
-  let tip = mix(mid * 1.4, vec3f(.58, .44, .26), top * .8);
-  var alb = mix(mix(vec3f(.06, .038, .024), mid, ss(0., .45, h)), tip, ss(.5, 1., h)) * (.7 + .6 * tx.a);
-  let occ = mix(.42, 1., pow(h, .7));
+  var mid = mix(vec3f(.155, .10, .058), vec3f(.075, .048, .03), leg);
+  mid = mix(mid, vec3f(.30, .225, .145), muz);
+  mid *= 1. - .6 * ss(.05, .022, length(vec3f(hv.x, hv.y, abs(hv.z)) / hl - EYE) * hl);   // dark around the eyes
+  let tip = mix(mid * 1.35, vec3f(.37, .28, .175), top * .85);
+  var alb = mix(mix(vec3f(.045, .03, .02), mid, ss(0., .45, h)), tip, ss(.5, 1., h)) * (.7 + .6 * tx.a) * mix(.6, 1.15, tuft);
+  let occ = mix(.3, 1., pow(h, .9));
   let E = sunE(i.wp.y, z) * shadow9(i.wp + N * .15) * (.2 + ca * 1.3);
   let TL = dot(T, L); let H = normalize(V + L); let TH = dot(T, H);
   let dif = mix(sat(dot(N, L) * .65 + .35), sqrt(max(1. - TL * TL, 0.)), .45);
@@ -1967,7 +1975,7 @@ fn strands(uv: vec2f, D: f32, h: f32) -> f32 {
   let am = amb(i.wp, N, vv.g, z) + side(i.wp, N, sat((vv.r - .5) * 4.), z) * .6;
   var c = alb * occ * (E * dif + am * 1.5)
     + E * pow(sqrt(max(1. - TH * TH, 0.)), 30.) * .10 * ss(.3, 1., h) * vec3f(1., .9, .75)
-    + alb * pow(1. - ndv, 3.) * h * (E * (.6 + 2. * pow(sat(dot(-V, L)), 2.)) + am) * 1.2;
+    + alb * pow(1. - ndv, 3.) * h * (E * (.5 + 1.5 * pow(sat(dot(-V, L)), 2.)) + am) * .9;
   // dark, wet: eye and nose
   c = mix(c, (E + am) * (.006 + pow(sat(dot(N, H)), 60.) * .5 + pow(1. - ndv, 3.) * .04), max(eye, nose) * step(h, 0.));
   return vec4f(fin(fog(c, i.wp, z)).rgb, al);
@@ -2604,8 +2612,8 @@ function render() {
   Q.writeBuffer(ubo, 0, UB);
   // the bear: more shells of fur the closer it is; none when it is far off or behind the camera
   const bx = BEAR.x - cx, by = BEAR.y + 0.8 - cy, bz = BEAR.z - cz, bd = sqrt(bx * bx + by * by + bz * bz);
-  const bsh = BEAR.sh || bd < 150 && bx * fx + by * fy + bz * fz > -3 ? BEAR.sh || max(3, round((bd < 7 ? 28 : bd < 16 ? 18 : bd < 40 ? 10 : 5) / (LV + 1))) : 0;
-  bearU[BNB * 16] = bsh; bearU[BNB * 16 + 1] = 0.075; Q.writeBuffer(uboBear, 0, bearU);
+  const bsh = BEAR.sh || bd < 150 && bx * fx + by * fy + bz * fz > -3 ? BEAR.sh || max(3, round((bd < 7 ? 32 : bd < 16 ? 20 : bd < 40 ? 10 : 5) / (LV + 1))) : 0;
+  bearU[BNB * 16] = bsh; bearU[BNB * 16 + 1] = 0.09; Q.writeBuffer(uboBear, 0, bearU);
   WT[0] = F[TIME]; Q.writeBuffer(uboW, 0, WT);
 
   { let cr = floor((cz - OZ) / CELLW) | 0; cr = cr < 0 ? 0 : cr > CELLS - 1 ? CELLS - 1 : cr; let n = 0; rowOrd[n++] = cr; for (let d = 1; d < CELLS; d++) { if (cr - d >= 0) rowOrd[n++] = cr - d; if (cr + d < CELLS) rowOrd[n++] = cr + d; } }
