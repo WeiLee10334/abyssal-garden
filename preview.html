@@ -2222,6 +2222,11 @@ struct GU { p: vec4f, k: vec4f };
 @group(1) @binding(0) var<uniform> u: GU;
 struct GI { @location(0) p: vec3f, @location(1) n: vec4f };
 struct GO { @builtin(position) @invariant cp: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) rp: vec3f, @location(3) m: f32 };
+fn g31(p: vec3f) -> f32 { var q = fract(p * vec3f(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn gvn(p: vec3f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3. - 2. * f); let e = vec2f(0., 1.);
+  return mix(mix(mix(g31(i), g31(i + e.yxx), w.x), mix(g31(i + e.xyx), g31(i + e.yyx), w.x), w.y), mix(mix(g31(i + e.xxy), g31(i + e.yxy), w.x), mix(g31(i + e.xyy), g31(i + e.yyy), w.x), w.y), w.z);
+}
 fn roty(v: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3f(v.x * c + v.z * s, v.y, v.z * c - v.x * s); }
 @vertex fn vs(i: GI) -> GO {
   var o: GO;
@@ -2235,7 +2240,7 @@ fn roty(v: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3
   p.x += sin(t * .5) * .006 * p.y; p.z += sin(t * .37 + 1.) * .008 * p.y;
   p += n * .004 * sin(t * 1.1) * ss(1., 1.25, p.y) * ss(1.5, 1.38, p.y);
   // the mist he is made of drifts: always a little about the legs, and all of him as he comes apart
-  let nz = vec3f(vn(o.rp * 3. + vec3f(0., -t * .3, 0.)), vn(o.rp * 3. + vec3f(7., t * .2, 0.)), vn(o.rp * 3. + vec3f(13., -t * .25, 0.))) - .5;
+  let nz = vec3f(gvn(o.rp * 3. + vec3f(0., -t * .3, 0.)), gvn(o.rp * 3. + vec3f(7., t * .2, 0.)), gvn(o.rp * 3. + vec3f(13., -t * .25, 0.))) - .5;
   let low = sat(1. - o.rp.y / 1.9);
   p += nz * .07 * low * low + (nz * vec3f(.5, .3, .5) + vec3f(0., .3, 0.)) * d * d * (.35 + low);
   o.wp = u.p.xyz + roty(p, u.p.w); o.n = roty(n, u.p.w); o.m = i.n.w;
@@ -2245,7 +2250,7 @@ fn roty(v: vec3f, a: f32) -> vec3f { let c = cos(a); let s = sin(a); return vec3
 // x: how much of him is there at this point, y: the glowing edge where he is coming apart
 fn there(i: GO) -> vec2f {
   let t = g.cam.w; let d = u.k.x; let y = i.rp.y;
-  let n1 = vn(i.rp * 7. + vec3f(0., -t * .25, 0.)); let n2 = vn(i.rp * 19. + vec3f(t * .1, -t * .4, 0.));
+  let n1 = gvn(i.rp * 7. + vec3f(0., -t * .25, 0.)); let n2 = gvn(i.rp * 19. + vec3f(t * .1, -t * .4, 0.));
   let th = (n1 * .7 + n2 * .3) * .55 + sat(y / 1.95) * .45;   // the feet go first
   let k = ss(d * 1.2 - .2, d * 1.2 - .05, th);
   let legs = ss(0., .75, y + (n1 - .5) * .3);                 // the legs trail off into the ground mist
