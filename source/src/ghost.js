@@ -168,7 +168,7 @@ function ghostStep(dt, cx, cy, cz) {
   const G = GHOST, dx = cx - GHOSTP[0], dz = cz - GHOSTP[1], d = hypot(dx, cy - G.y - 1.9, dz), wrap = (a) => a - 2 * PI * round(a / (2 * PI));
   G.d = d;
   // he fades as the visitor comes near, quicker than he gathers again
-  const tg = 1 - sstep(5, 12, d);
+  const tg = 1 - sstep(3.5, 9.5, d);
   G.fade += (tg - G.fade) * (1 - exp(-dt / (tg > G.fade ? 0.8 : 2.5)));
   if (d < 45) {
     // he faces whoever comes: the body round slowly, the head sooner

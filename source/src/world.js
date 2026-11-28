@@ -283,7 +283,7 @@ function makeWorld(D, T, flyPts, POSES) {
     for (let j = 0; j < cnt; j++) {
       const a = rr(-1, 1) * (0.5 + cnt * 0.13), b = rr(-1, 1) * (0.5 + cnt * 0.13);
       const s = snap(x + t1[0] * a + t2[0] * b, y + t1[1] * a + t2[1] * b, z + t1[2] * a + t2[2] * b, n0);
-      if (!s) continue;
+      if (!s || nearGhost(s[0], s[2], 2.2)) continue;
       let ux = s[3], uy = s[4] + (coral ? 0.9 : 1.6), uz = s[5]; const l = hypot(ux, uy, uz); ux /= l; uy /= l; uz /= l;
       const q = qMul(qFromY(ux, uy, uz), qAxis(0, 1, 0, rnd() * TAU)), sc = coral ? rr(0.5, 1.5) : rr(0.35, 0.9) * (rnd() < 0.1 ? 1.6 : 1);
       solid(coral ? 7 + (rnd() * 3 | 0) : 4 + (rnd() * 3 | 0), s[0] - ux * 0.12 * sc, s[1] - uy * 0.12 * sc, s[2] - uz * 0.12 * sc, sc, q, coral ? 5 : 4, fract(sd + rr(-0.03, 0.03)), 1, 0);
