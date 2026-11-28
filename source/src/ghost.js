@@ -170,6 +170,8 @@ fn there(i: GO) -> vec2f {
   var line = 0.;
   if (per > 0.) { line = 1. - ss(wa * .5, wa, abs(fract(qa) - .5)); }
   if (id == 5) { line = (1. - ss(wb * .5, wb, abs(fract(qb) - .5))) * ss(1.64, 1.67, i.rp.y) * .6; }
+  // the threads are not even: they brighten and dim along each row, slowly
+  line *= .3 + 1.2 * gvn(vec3f(i.rp.x * 26., floor(qa) * 3.7 + g.cam.w * .1, i.rp.z * 26.));
   let crest = f32(id == 7);
   // smoke-dark iron and cloth, barely lit by the forest
   var c = vec3f(.03, .04, .046) * (E + am * 1.6) + SILVER * (.04 + rim * 1.5 + line * edge * .24 + crest * .3 + te.y * .7) * la;

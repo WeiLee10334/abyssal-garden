@@ -547,8 +547,8 @@ function meshFish() {
   const m = new Mesh();
   m.tube([[0.14, 0, 0], [0.05, 0, 0], [-0.06, 0, 0], [-0.16, 0, 0]], (k) => [0.012, 0.022, 0.018, 0.006][k], 4, true);
   for (const s of [-1, 1]) {
-    m.quad(m.v(0.06, 0, s * 0.015), m.v(0.24, 0, s * 0.30), m.v(0.04, 0, s * 0.38), m.v(-0.03, 0, s * 0.015));
-    m.quad(m.v(-0.03, 0, s * 0.015), m.v(0.0, 0, s * 0.30), m.v(-0.24, 0, s * 0.24), m.v(-0.13, 0, s * 0.015));
+    // one sheet per side: the shader cuts the fore and hind wing out of it (wingD in shaders.js)
+    m.quad(m.v(0.27, 0, 0), m.v(0.27, 0, s * 0.41), m.v(-0.25, 0, s * 0.41), m.v(-0.25, 0, 0));
   }
   return m;
 }

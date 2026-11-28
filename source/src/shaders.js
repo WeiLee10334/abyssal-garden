@@ -200,7 +200,8 @@ fn ss(a: f32, b: f32, x: f32) -> f32 { let t = clamp((x - a) / (b - a), 0., 1.);
 fn ign(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
 fn hs(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
 fn kd(z: f32) -> vec3f { return mix(KD, KDZ, z); }
-fn sg(z: f32) -> vec3f { return mix(SIG, vec3f(.019, .0165, .015), z); }
+// the mist breathes: over 75 s it swells and thins, everywhere at once
+fn sg(z: f32) -> vec3f { return mix(SIG, vec3f(.019, .0165, .015), z) * (1. + .2 * sin(g.cam.w * .0838)); }
 fn fin(c: vec3f) -> vec4f { return vec4f(min(max(c, vec3f(0.)), vec3f(40.)), 1.); }
 const KDF = vec3f(.013, .012, .012);
 fn fogIn(ro: vec3f, rd: vec3f, d: f32, z: f32, sun: vec3f) -> vec3f {
@@ -490,12 +491,22 @@ struct GO { @builtin(position) cp: vec4f, @location(0) uv: vec2f, @location(1) @
   let bs = bearSh(i.wp);
   let E = sunE(i.wp.y, z) * shadow1(i.wp + L * .3) * bs;
   let ndl = dot(n, L);
-  var alb = i.col * (.72 + .28 * ss(0., .25, abs(i.uv.x))) * mix(.5, 1.12, i.uv.y) * (1. - .45 * ss(30., 8., dist) * ss(.6, 1., sin(i.uv.y * 40. - abs(i.uv.x) * 7. + i.sd.x * 40.))) * (.58 + .42 * ss(0., .13, abs(i.uv.x))) * (.5 + 1.0 * lt.b) * (.65 + .7 * lt.a);
+  var alb = i.col * (.72 + .28 * ss(0., .25, abs(i.uv.x))) * mix(.5, 1.12, i.uv.y) * (1. - .1 * ss(30., 8., dist) * ss(.6, 1., sin(i.uv.y * 40. - abs(i.uv.x) * 7. + i.sd.x * 40.))) * (.58 + .42 * ss(0., .13, abs(i.uv.x))) * (.5 + 1.0 * lt.b) * (.65 + .7 * lt.a);
+  // venation, drawn where the leaf is near enough to show it: a midrib that thins toward the tip, side veins leaving
+  // it at an angle (alternating left and right) and thinning toward the margin, and a fine net between them
+  let ax = abs(i.uv.x); let nr = ss(16., 5., dist);
+  let vy = (i.uv.y - ax * .3) * (8. + 4. * i.sd.y) + step(i.uv.x, 0.) * .5 + i.sd.x * 3.;
+  let wv = min(fwidth(vy), .5); let wx = fwidth(ax);
+  let svn = (1. - ss(.035 * (1. - ax * .7), .035 * (1. - ax * .7) + .03 + wv, abs(fract(vy) - .5))) * ss(1., .8, ax);
+  let midr = 1. - ss(.03 * (1.1 - i.uv.y), .03 * (1.1 - i.uv.y) + .02 + wx, ax);
+  let net = textureSample(tD, sR, vec2f(i.uv.x * 1.7 + i.sd.x * 9., i.uv.y * 6.5 + i.sd.y * 7.)).g;
+  let vein = max(midr, svn * .8) * nr;
+  alb = mix(alb * (1. + (net - .5) * .5 * nr), alb * vec3f(1.22, 1.3, .92) + vec3f(.012, .016, .004), vein * .55);
   let ndv = sat(dot(n, V));
   let ir = .5 + .5 * cos(TAU * (vec3f(0., .33, .67) + ndv * 1.1 + i.sd.x * .22 + i.uv.y * .5 + .55));
   alb = mix(alb, alb * .5 + ir * vec3f(.15, .13, .30), i.pr.z * (1. - ndv) * .8);
   let tr = (max(-ndl, 0.) * .85 + .15) * i.pr.y;
-  let trc = alb * mix(vec3f(1.), vec3f(1.5, 1.4, .75), sat(i.pr.y) * (1. - i.pr.z));
+  let trc = alb * mix(vec3f(1.), vec3f(1.5, 1.4, .75), sat(i.pr.y) * (1. - i.pr.z)) * (1. - .5 * vein);   // held to the light the veins show dark
   let aov = sat((vv.r - .5) * 6.) * mix(.4, 1., i.uv.y);
   let am = (amb(i.wp, n, vv.g, z) + amb(i.wp, -n, vv.g, z) * i.pr.y * .55 * vec3f(1.1, 1.15, .7) + side(i.wp, n, sat((vv.r - .5) * 4.), z) * .6) * (.3 + .7 * aov) * (.35 + .65 * bs);
   var c = E * (.06 + ca * 1.5) * (alb * max(ndl, 0.) + trc * tr) + alb * am;
@@ -526,7 +537,7 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   let T = normalize(vec3f(-R * sin(ta), 3.9 * cos(3. * ta + ph), R * .6 * cos(ta))) * sign(i.b.y);
   let S = normalize(cross(vec3f(0., 1., 0.), T)); let Up = cross(T, S);
   let off = S * ((h.y - .5) * 6. + sin(t * 1.3 + s * 40.) * .8) + Up * ((h.z - .5) * 3.6 + cos(t * 1.7 + s * 31.) * .6 + sin(t * 4.1 + s * 77.) * .12);
-  var l = i.p * i.b.z * (.7 + .6 * h.z);
+  var l = i.p * i.b.z * (.7 + .6 * h.z) * .42;
   // the wings beat about the body: |z| is the distance out along a wing
   let fa = sin(t * (9. + 6. * h.x) + s * 50.) * 1.05 + .25;
   l = vec3f(l.x, l.y + abs(l.z) * sin(fa), l.z * cos(fa));
@@ -536,21 +547,44 @@ struct VO { @builtin(position) cp: vec4f, @location(0) wp: vec3f, @location(1) n
   o.lt = shadow1(w);
   return o;
 }
+// the outline of a butterfly's wings in the plane of the sheet (x forward, y out from the body): below 0 inside.
+// A long fore wing leaning forward, a rounder hind wing with a scalloped edge
+fn wingD(p: vec2f) -> f32 {
+  let a = p - vec2f(.11, .185); let ca = vec2f(a.x * .91 - a.y * .42, a.x * .42 + a.y * .91);
+  let d1 = (length(ca / vec2f(.115, .215)) - 1.) * .115;
+  let b = p - vec2f(-.085, .135);
+  let d2 = (length(b / vec2f(.125, .15)) - 1.) * .125 + .011 * cos(atan2(b.y, b.x) * 9.);
+  let h = max(.03 - abs(d1 - d2), 0.) / .03;
+  return min(d1, d2) - h * h * .0075;
+}
 @fragment fn fsFish(i: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
   var n = normalize(i.n); if (!ff) { n = -n; }
   let L = g.sun.xyz;
   let z = zone(i.wp); let vv = vol(i.wp);
-  let hue = fract(i.sd * 7.7); let az = abs(i.op.z);
-  var alb = vec3f(.95, .45, .06);
-  if (hue > .45) { alb = vec3f(.10, .42, .95); }
-  if (hue > .75) { alb = vec3f(.95, .93, .82); }
-  if (hue > .9) { alb = vec3f(.95, .85, .15); }
-  alb = mix(alb, vec3f(.03, .02, .02), max(ss(.26, .36, az + abs(i.op.x) * .25), ss(.03, .0, az)));
+  let p = vec2f(i.op.x, abs(i.op.z));
+  let d = wingD(p); let aa = fwidth(d) + .0004;
+  let body = ss(.024, .014, p.y) * ss(.17, .15, abs(i.op.x));
+  let q = p - vec2f(.02, .01); let ql = length(q);
+  let th = atan2(q.y, q.x) * 11. / 3.1416; let tw = min(fwidth(th), .5) + .05;
+  let al = max(ss(aa, -aa, d), body);
+  if (al < ${AA > 1 ? '.02' : '.5'}) { discard; }
+  // four kinds: amber, blue, white, yellow; each paler toward the body, with veins fanning out from the wing root
+  // and a dark margin
+  let hue = fract(i.sd * 7.7);
+  var alb = vec3f(.84, .46, .15); var rimc = vec3f(.05, .035, .03); var vk = .65;
+  if (hue > .45) { alb = vec3f(.30, .50, .84); vk = .3; }
+  if (hue > .72) { alb = vec3f(.90, .89, .83); rimc = vec3f(.22, .21, .2); vk = .22; }
+  if (hue > .88) { alb = vec3f(.92, .80, .34); rimc = vec3f(.2, .13, .05); vk = .3; }
+  let vein = (1. - ss(tw * .5, tw, abs(fract(th) - .5))) * ss(.03, .1, ql);
+  let margin = ss(-.05, -.012, d) * (.75 + .25 * sin(th * 6.2832));
+  alb = mix(alb * (1.14 - .4 * ss(0., .32, ql)), rimc, max(margin, vein * vk));
+  alb = mix(alb, vec3f(.03, .025, .02), body);
   let E = sunE(i.wp.y, z) * i.lt;
   let ndl = dot(n, L);
-  var c = alb * (E * (.2 + .6 * abs(ndl) + .5 * max(-ndl, 0.)) + amb(i.wp, n, vv.g, z) * 1.5);
-  c += alb * mix(.02, .12, z);
-  return fin(fog(c, i.wp, z));
+  // the wings are thin: lit from behind they glow
+  var c = alb * (E * (.2 + .6 * abs(ndl) + .7 * max(-ndl, 0.) * (1. - body)) + amb(i.wp, n, vv.g, z) * 1.5);
+  c += alb * mix(.02, .1, z);
+  return vec4f(fin(fog(c, i.wp, z)).rgb, al);
 }
 @vertex fn vsManta(i: VI) -> VO {
   var o: VO;
