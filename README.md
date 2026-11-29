@@ -131,6 +131,16 @@ WebGPU 用的是裝置本身的 GPU，所以能不能跑取決於瀏覽器、作
 | 極致 | 螢幕的每一個像素，最多 4096×2304 | 不會為了速度降解析度；4 倍 MSAA；光柱取樣 56 步；熊的毛層數 1.5 倍 |
 | 8K | 螢幕像素的 4 倍，最多 7680×4320，再縮小顯示 | 以超取樣取代 MSAA；其餘同極致。需要大量顯示記憶體 |
 
+## 對照空間：程式產生 與 真實掃描
+
+**<https://weilee10334.github.io/abyssal-garden/compare/>**
+
+![對照](.github/screenshots/compare-split.jpg)
+
+一個獨立的小場景，用來回答一個問題：形狀、光與鏡頭完全相同時，真實掃描的表面比程式算出來的表面多了什麼。分隔線左邊的樹皮、地面、岩石與蕨全由程式產生；右邊換成 Poly Haven 的掃描素材（開啟時從它的 CDN 下載，2K 版本合計數十 MB）。拖動分隔線比較，`1`／`2`／`3` 切換全左、全右、各半；網址加 `?res=1k` 或 `?res=4k` 換貼圖解析度。
+
+這一頁用 three.js 製作，原始碼在 `compare/src/main.js`（`cd compare && npm install && npm run build`），和主場景的 WebGPU 程式無關。
+
 ## 與原作的差異
 
 沿用不變的部分：GPU compute 產生地形密度場、surface nets、instance 葉片、烘焙陰影與天光體積、半解析度體積光、bloom、格狀剔除、動態解析度、碰撞。
