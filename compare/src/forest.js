@@ -48,7 +48,7 @@ const MOSS = set('forest_leaves_02', RES, 'diffuse'), EARTH = set('forest_leaves
 new RGBELoader(manager).load(`${PH}HDRIs/hdr/1k/mossy_forest_1k.hdr`, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.environmentIntensity = 0.55; });
 // every model is a set of separate plants or stones: each is lifted out, stood on the origin, and kept with its size
 const ASSET = {}, GL = new GLTFLoader(manager);
-for (const id of ['fern_02', 'grass_medium_01', 'moss_01', 'shrub_03', 'shrub_sorrel_01', 'weed_plant_02', 'nettle_plant', 'dead_tree_trunk_02', 'dead_tree_trunk', 'tree_stump_01', 'rock_moss_set_01', 'rock_moss_set_02', 'dry_branches_medium_01'])
+for (const id of ['fern_02', 'grass_medium_01', 'moss_01', 'shrub_03', 'shrub_sorrel_01', 'weed_plant_02', 'nettle_plant', 'dead_tree_trunk', 'tree_stump_01', 'rock_moss_set_01', 'rock_moss_set_02', 'dry_branches_medium_01'])
   GL.load(`${PH}Models/gltf/1k/${id}/${id}_1k.gltf`, (g) => {
     const out = ASSET[id] = []; g.scene.updateMatrixWorld(true);
     g.scene.traverse((o) => {
@@ -115,7 +115,7 @@ function groundMaterial() {
         vec2 uv2 = vMapUv * .23 + vec2(.37, .61);
         vec3 ca = mix(texture2D(map, vMapUv).rgb, texture2D(map, uv2).rgb, .4);
         vec3 cb = mix(texture2D(mapB, vMapUv * .8).rgb, texture2D(mapB, uv2 * 1.3).rgb, .4);
-        diffuseColor.rgb *= mix(ca * vec3(.86, 1.06, .7), cb, gBlend) * mix(.7, 1.1, n2);`)
+        diffuseColor.rgb *= mix(ca * vec3(.6, .9, .46), cb * .8, gBlend) * mix(.7, 1.1, n2);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(texture2D(roughnessMap, vRoughnessMapUv).g, texture2D(armB, vRoughnessMapUv * .8).g, gBlend);')
       .replace('#include <normal_fragment_maps>', `
         vec3 mapN = mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(norB, vNormalMapUv * .8).xyz, gBlend) * 2.0 - 1.0;
@@ -139,7 +139,7 @@ function barkMaterial() {
         vec3 bc = texture2D(map, vMapUv).rgb;
         float mh = smoothstep(9., .2, vTp.z), mn = gfbm(vTp.xy * .9 + vTp.z * .35);
         float moss = smoothstep(.34, .62, mh * .95 + (mn - .5) * .9) * smoothstep(.0, .09, dot(bc, vec3(.33)) + .03);
-        diffuseColor.rgb *= mix(bc * mix(.75, 1.05, mn), texture2D(mossMap, vMapUv * 1.9).rgb * vec3(.78, 1.02, .55), moss * .88);`);
+        diffuseColor.rgb *= mix(bc * mix(.75, 1.05, mn), texture2D(mossMap, vMapUv * 1.9).rgb * vec3(.5, .95, .32) * 1.15, moss * .88);`);
   };
   return m;
 }
@@ -190,13 +190,13 @@ function boughTexture() {
 const TREES = [], M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 const nearTree = (x, z, pad) => { for (const t of TREES) if (hypot(x - t.x, z - t.z) < t.r * pad + 0.25) return true; return false; };
 // instances are kept in squares of 35 m, so that whole squares outside the view are skipped
-function scatter(parts, list, depthOf) {
+function scatter(parts, list, depthOf, noShadow) {
   const cells = new Map();
   for (const it of list) { const k = it.v + ':' + floor(it.x / 35) + ':' + floor(it.z / 35); (cells.get(k) || cells.set(k, []).get(k)).push(it); }
   for (const arr of cells.values()) {
     const p = parts[arr[0].v], im = new THREE.InstancedMesh(p.geo, p.mat, arr.length);
     arr.forEach((it, i) => { QT.setFromAxisAngle(UP, it.a); if (it.tilt) QT.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), it.tilt)); M4.compose(new THREE.Vector3(it.x, it.y, it.z), QT, new THREE.Vector3(it.s, it.s * (it.sy || 1), it.s)); im.setMatrixAt(i, M4); });
-    im.castShadow = im.receiveShadow = true; if (depthOf) im.customDepthMaterial = depthOf(p); im.computeBoundingSphere(); scene.add(im);
+    im.castShadow = !noShadow; im.receiveShadow = true; if (depthOf) im.customDepthMaterial = depthOf(p); im.computeBoundingSphere(); scene.add(im);
   }
   return list.length;
 }
@@ -244,10 +244,10 @@ function build() {
 
   // what lies on the ground: fallen trunks, stumps, stones, dead branches
   const place = (id, x, z, a, s, sink) => { const p = ASSET[id][0], m = new THREE.Mesh(p.geo, p.mat); m.position.set(x, H(x, z) - sink * p.h * s, z); m.rotation.y = a; m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
-  place('dead_tree_trunk_02', 9.5, -5.5, 0.5, 1.5, 0.1); place('tree_stump_01', -6.5, 5, 1.2, 1.3, 0.08); place('dead_tree_trunk', -3.5, -8.5, 2.3, 1.6, 0.12);
-  for (let k = 0; k < 40; k++) { const x = rr(-80, 80), z = rr(-80, 80); if (hypot(x, z) < 11 || nearTree(x, z, 2.2)) continue; const id = ['dead_tree_trunk_02', 'dead_tree_trunk', 'tree_stump_01'][k % 3]; place(id, x, z, rnd() * 6.28, rr(1, 1.9), 0.1); }
+  place('dead_tree_trunk', 9.5, -5.5, 0.5, 1.7, 0.12); place('tree_stump_01', -6.5, 5, 1.2, 1.3, 0.08); place('dead_tree_trunk', -3.5, -8.5, 2.3, 1.5, 0.12);
+  for (let k = 0; k < 22; k++) { const x = rr(-60, 60), z = rr(-60, 60); if (hypot(x, z) < 11 || nearTree(x, z, 2.2)) continue; place(k % 2 ? 'dead_tree_trunk' : 'tree_stump_01', x, z, rnd() * 6.28, rr(1, 1.8), 0.1); }
   const stones = [...ASSET.rock_moss_set_01, ...ASSET.rock_moss_set_02], sl = [];
-  for (let k = 0; k < 1500 * DENS; k++) { const x = rr(-85, 85), z = rr(-85, 85); if (patch(x, z, 0.045, 3) < 0.6 || nearTree(x, z, 1.4)) continue; if (hypot(x, z) < 6) continue; const v = floor(rnd() * stones.length), s = rr(0.3, 1.1) * (rnd() < 0.06 ? 2.2 : 1); sl.push({ v, x, z, y: H(x, z) - stones[v].h * s * 0.22, a: rnd() * 6.28, s }); }
+  for (let k = 0; k < 950 * DENS; k++) { const x = rr(-70, 70), z = rr(-70, 70); if (patch(x, z, 0.045, 3) < 0.6 || nearTree(x, z, 1.4)) continue; if (hypot(x, z) < 6) continue; const v = floor(rnd() * stones.length), s = rr(0.3, 1.1) * (rnd() < 0.06 ? 2.2 : 1); sl.push({ v, x, z, y: H(x, z) - stones[v].h * s * 0.22, a: rnd() * 6.28, s }); }
   let nStone = scatter(stones, sl);
   const twigs = ASSET.dry_branches_medium_01, tl = [];
   for (let k = 0; k < 260 * DENS; k++) { const x = rr(-70, 70), z = rr(-70, 70); if (nearTree(x, z, 1.3)) continue; const v = floor(rnd() * twigs.length); tl.push({ v, x, z, y: H(x, z) - 0.02, a: rnd() * 6.28, s: rr(0.8, 1.6) }); }
@@ -264,16 +264,16 @@ function build() {
       const v = floor(rnd() * parts.length), s = rr(o.s[0], o.s[1]);
       list.push({ v, x, z, y: H(x, z) - (o.sink || 0.02) * s, a: rnd() * 6.28, s, tilt: rr(-0.12, 0.12) });
     }
-    return scatter(parts, list, (p) => depth.get(p.mat));
+    return scatter(parts, list, (p) => depth.get(p.mat), o.noShadow);
   };
   const N = {
-    fern: grow('fern_02', 4200, { far: 72, f: 0.05, seed: 11, cut: 0.4, atTrees: 0.4, s: [0.9, 2], reach: 0.9, lean: 0.07, flutter: 0.006 }),
-    grass: grow('grass_medium_01', 5200, { far: 62, f: 0.07, seed: 23, cut: 0.42, s: [1, 1.9], maxTris: 2400, minTris: 200, alpha: 0.28, reach: 0.5, lean: 0.06, flutter: 0.004 }),
-    moss: grow('moss_01', 9000, { far: 58, f: 0.09, seed: 31, cut: 0.36, atTrees: 0.45, s: [1, 2.6], alpha: 0.3, reach: 0.3, lean: 0.004, flutter: 0.001 }),
-    shrub: grow('shrub_03', 700, { far: 70, f: 0.04, seed: 47, cut: 0.5, s: [0.9, 1.7], reach: 1.2, lean: 0.12, flutter: 0.008 }),
-    sorrel: grow('shrub_sorrel_01', 7000, { far: 50, f: 0.11, seed: 59, cut: 0.42, atTrees: 0.2, s: [0.9, 1.8], reach: 0.25, lean: 0.03, flutter: 0.004 }),
-    weed: grow('weed_plant_02', 520, { far: 62, f: 0.06, seed: 67, cut: 0.52, s: [0.8, 1.4], reach: 1, lean: 0.1, flutter: 0.008 }),
-    nettle: grow('nettle_plant', 420, { far: 62, f: 0.05, seed: 79, cut: 0.52, s: [0.8, 1.3], maxTris: 6000, reach: 0.9, lean: 0.1, flutter: 0.008 }),
+    fern: grow('fern_02', 3600, { far: 72, f: 0.05, seed: 11, cut: 0.4, atTrees: 0.4, s: [0.9, 2], reach: 0.9, lean: 0.07, flutter: 0.006 }),
+    grass: grow('grass_medium_01', 2600, { far: 60, f: 0.07, seed: 23, cut: 0.42, s: [0.9, 1.6], maxTris: 5000, minTris: 1200, alpha: 0.28, noShadow: 1, reach: 0.5, lean: 0.06, flutter: 0.004 }),
+    moss: grow('moss_01', 9000, { far: 58, f: 0.09, seed: 31, cut: 0.36, atTrees: 0.45, s: [1, 2.6], alpha: 0.3, noShadow: 1, reach: 0.3, lean: 0.004, flutter: 0.001 }),
+    shrub: grow('shrub_03', 600, { far: 68, f: 0.04, seed: 47, cut: 0.5, s: [0.9, 1.7], reach: 1.2, lean: 0.12, flutter: 0.008 }),
+    sorrel: grow('shrub_sorrel_01', 7000, { far: 50, f: 0.11, seed: 59, cut: 0.42, atTrees: 0.2, s: [0.9, 1.8], noShadow: 1, reach: 0.25, lean: 0.03, flutter: 0.004 }),
+    weed: grow('weed_plant_02', 420, { far: 60, f: 0.06, seed: 67, cut: 0.52, s: [0.8, 1.4], reach: 1, lean: 0.1, flutter: 0.008 }),
+    nettle: grow('nettle_plant', 320, { far: 60, f: 0.05, seed: 79, cut: 0.52, s: [0.8, 1.3], maxTris: 3700, reach: 0.9, lean: 0.1, flutter: 0.008 }),
   };
   $('load').style.display = 'none';
   $('info').textContent = `巨木 ${TREES.length}　枝葉 ${sprays.length}　蕨 ${N.fern}　草 ${N.grass}　苔 ${N.moss}　酢漿草 ${N.sorrel}　灌木與雜草 ${N.shrub + N.weed + N.nettle}　石 ${nStone}`;
@@ -308,7 +308,7 @@ const shaftM = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, v
       gl_FragColor = vec4(acc * far / 40. * (.22 + 1.5 * mu * mu * mu), 0., 0., 1.);
     }` });
 const compM = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: FSV,
-  uniforms: { tColor: { value: RT.texture }, tShaft: { value: RS.texture }, px: { value: new THREE.Vector2() }, sunC: { value: new THREE.Color(1, 0.9, 0.7).multiplyScalar(0.085) } },
+  uniforms: { tColor: { value: RT.texture }, tShaft: { value: RS.texture }, px: { value: new THREE.Vector2() }, sunC: { value: new THREE.Color(1, 0.9, 0.7).multiplyScalar(0.068) } },
   fragmentShader: `
     uniform sampler2D tColor, tShaft; uniform vec2 px; uniform vec3 sunC; varying vec2 vUv;
     void main() {
@@ -350,7 +350,8 @@ function frame(now) {
   camera.position.copy(eye); camera.rotation.order = 'YXZ'; camera.rotation.set(look.pitch, look.yaw, 0);
   // the sun's shadow follows the visitor, moved in whole steps so that it does not crawl
   const st = 2 * SHW / SHN * 8, tx = round(eye.x / st) * st, tz = round(eye.z / st) * st;
-  sun.target.position.set(tx, 0, tz); sun.position.set(tx, 0, tz).addScaledVector(SUND, 150); sun.target.updateMatrixWorld();
+  if (frame.n) { sun.target.position.set(tx, 0, tz); sun.position.set(tx, 0, tz).addScaledVector(SUND, 150); sun.target.updateMatrixWorld(); }
+  sun.shadow.autoUpdate = false; if (frame.n = !frame.n) sun.shadow.needsUpdate = true;   // the shadow is redrawn every other frame
   renderer.info.reset(); draw();
   fpsT += dt; fpsN++; if (fpsT > 0.5) { $('fps').textContent = `${round(fpsN / fpsT)} fps　${(renderer.info.render.triangles / 1e6).toFixed(1)}M 三角形　${renderer.info.render.calls} 次繪製　${renderer.domElement.width}×${renderer.domElement.height}`; fpsT = fpsN = 0; }
   requestAnimationFrame(frame);
