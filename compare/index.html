@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>程式產生 與 真實掃描 的對照</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c6ba; font: 14px/1.5 system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #f4f6f0; }
+  canvas { display: block; position: fixed; inset: 0; touch-action: none; }
+  #bar { position: fixed; top: 0; bottom: 0; width: 28px; margin-left: -14px; cursor: ew-resize; touch-action: none; z-index: 3; }
+  #bar::before { content: ""; position: absolute; left: 13px; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, .85); box-shadow: 0 0 6px rgba(0, 0, 0, .35); }
+  #bar::after { content: "⇆"; position: absolute; left: -6px; top: 50%; width: 40px; height: 40px; margin-top: -20px; border-radius: 50%; background: rgba(20, 28, 20, .7); border: 1px solid rgba(255, 255, 255, .7); display: grid; place-items: center; font-size: 18px; }
+  .tag { position: fixed; top: 16px; padding: 6px 12px; border-radius: 6px; background: rgba(20, 28, 20, .62); z-index: 2; transition: opacity .2s; pointer-events: none; }
+  #la { left: 16px; } #lb { right: 16px; text-align: right; }
+  .tag b { display: block; font-size: 16px; font-weight: 600; }
+  #load { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 18px; border-radius: 8px; background: rgba(20, 28, 20, .75); z-index: 4; }
+  #foot { position: fixed; left: 16px; right: 16px; bottom: 12px; z-index: 2; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); pointer-events: none; font-size: 13px; }
+</style>
+<div id="bar" aria-label="拖動分隔線"></div>
+<div class="tag" id="la"><b>程式產生</b>顏色、凹凸都由雜訊函數算出</div>
+<div class="tag" id="lb"><b>真實掃描</b>Poly Haven 掃描素材（CC0）</div>
+<div id="load">載入掃描素材…</div>
+<div id="foot">拖動中間的線比較 · 滑鼠拖曳旋轉、滾輪拉近 · 按 1 全部程式產生、2 全部掃描、3 各半 · 兩邊的形狀、光與鏡頭完全相同</div>
+<script src="app.js"></script>
+</html>
