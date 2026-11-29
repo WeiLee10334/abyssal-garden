@@ -1,1 +1,13 @@
-{ "name": "mistwood-compare", "private": true, "scripts": { "build": "esbuild src/main.js --bundle --minify --format=iife --outfile=app.js" }, "dependencies": { "three": "^0.170.0" }, "devDependencies": { "esbuild": "^0.24.0" } }
+{
+  "name": "mistwood-compare",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --outfile=app.js && esbuild src/forest.js --bundle --minify --format=iife --outfile=forest.js"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>霧林・掃描素材版</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9b8a6; font: 13px/1.5 system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #f4f6f0; }
+  canvas { display: block; position: fixed; inset: 0; touch-action: none; cursor: grab; }
+  #load { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 18px; border-radius: 8px; background: rgba(20, 28, 20, .75); font-size: 15px; }
+  #hud { position: fixed; left: 14px; right: 14px; bottom: 10px; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); pointer-events: none; }
+  #hud div { margin-top: 2px; }
+</style>
+<div id="load">載入掃描素材…（約 65 MB）</div>
+<div id="hud">
+  <div id="fps"></div>
+  <div id="info"></div>
+  <div>W A S D 走動（Shift 加速）· 滑鼠拖曳轉頭 · 1 起點、2 倒木、3 樹樁、4 抬頭看樹冠 · H 隱藏文字 · 表面全為 Poly Haven 掃描素材（CC0），形狀配置與風由程式產生</div>
+</div>
+<script src="forest.js?v=1"></script>
+</html>
