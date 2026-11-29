@@ -88,6 +88,8 @@ const PROC = {
 const manager = new THREE.LoadingManager(), TL = new THREE.TextureLoader(manager);
 manager.onProgress = (url, n, total) => { $('load').textContent = `載入掃描素材 ${n} / ${total}`; };
 manager.onLoad = () => { $('load').style.display = 'none'; };
+// the fern model names its textures by a relative path; Poly Haven keeps them in another folder
+manager.setURLModifier((url) => url.replace(/Models\/gltf\/(\w+)\/(\w+)\/textures\//, 'Models/jpg/$1/$2/'));
 manager.onError = (url) => { $('load').textContent = '有素材載入失敗：' + url.split('/').pop(); };
 function scanMaterial(id) {
   const t = (map, srgb) => { const x = TL.load(`${PH}Textures/jpg/${RES}/${id}/${id}_${map}_${RES}.jpg`); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = MAXA; if (srgb) x.colorSpace = THREE.SRGBColorSpace; return x; };
@@ -103,7 +105,8 @@ function material(m, rep, disp) {
 const GEO = {
   ground: new THREE.PlaneGeometry(9, 9, 420, 420).rotateX(-Math.PI / 2),
   trunk: new THREE.CylinderGeometry(0.5, 0.64, 5.2, 256, 300, true),
-  rock: new THREE.SphereGeometry(0.44, 200, 140).scale(1.35, 0.8, 1.05),
+  // the sphere's poles, where a texture pinches, are turned to face down into the ground and away from the camera
+  rock: new THREE.SphereGeometry(0.44, 200, 140).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.4, 0.75, -0.5).normalize())).scale(1.35, 0.8, 1.05),
 };
 const FERNS = [[-1.25, 0.95, 0.4], [0.95, 1.55, 2.1], [-0.35, 1.95, 4.0], [1.95, -0.35, 5.3]];   // x, z, turn
 function room(scene, mats) {
@@ -145,8 +148,7 @@ new GLTFLoader(manager).load(`${PH}Models/gltf/${RES === '4k' ? '4k' : RES}/fern
   FERNS.forEach(([x, z, r], i) => {
     const src = plants[i % plants.length], o = src.clone(), box = new THREE.Box3().setFromObject(src), c = box.getCenter(new THREE.Vector3()), g = new THREE.Group();
     o.applyMatrix4(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z)); o.castShadow = o.receiveShadow = true;
-    o.material.map.anisotropy = MAXA; o.material.envMapIntensity = 1;
-    o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: o.material.map, alphaTest: 0.5 });
+    if (o.material.map) { o.material.map.anisotropy = MAXA; o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: o.material.map, alphaTest: 0.5 }); }
     const size = box.getSize(new THREE.Vector3()), k = 1.15 * 1.1 / Math.max(size.x, size.z, 0.01);   // about as wide as the generated fern
     g.add(o); g.position.set(x, 0.03, z); g.rotation.y = r; g.scale.setScalar(k); B.add(g);
   });
