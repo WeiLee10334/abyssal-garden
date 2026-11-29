@@ -12,18 +12,19 @@ const { sin, cos, PI, hypot, floor, min, max, round, exp, pow, abs, atan2, sqrt 
 let seed = 20261130; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const rr = (a, b) => a + (b - a) * rnd();
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(min(devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.info.autoReset = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 const MAXA = renderer.capabilities.getMaxAnisotropy();
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.08, 400);
 const FOG = new THREE.Color(0xa9b8a6);
 scene.background = FOG; scene.fog = new THREE.FogExp2(FOG, 0.0165);
 const SUND = new THREE.Vector3(0.5, 1, -0.42).normalize(), sun = new THREE.DirectionalLight(0xffe6bd, 5.5);
-sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.05;
-{ const c = sun.shadow.camera; c.left = c.bottom = -55; c.right = c.top = 55; c.near = 20; c.far = 260; }
+const SHN = renderer.capabilities.maxTextureSize >= 8192 ? 8192 : 4096, SHW = 92;
+sun.castShadow = true; sun.shadow.mapSize.set(SHN, SHN); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
+{ const c = sun.shadow.camera; c.left = c.bottom = -SHW; c.right = c.top = SHW; c.near = 20; c.far = 280; }
 scene.add(sun, sun.target, new THREE.HemisphereLight(0xc4d2c2, 0x2c2a1c, 0.35));
 
 // ---------------------------------------------------------------- the land
@@ -41,8 +42,9 @@ manager.onError = (u) => { $('load').textContent = '有素材載入失敗：' + 
 // the models name their textures by a relative path; Poly Haven keeps them in another folder
 manager.setURLModifier((u) => u.replace(/Models\/gltf\/(\w+)\/(\w+)\/textures\//, 'Models/jpg/$1/$2/'));
 const tex = (id, map, res, srgb) => { const t = TL.load(`${PH}Textures/jpg/${res}/${id}/${id}_${map}_${res}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = MAXA; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
-const set = (id, res) => ({ diff: tex(id, 'diff', res, true), nor: tex(id, 'nor_gl', res), arm: tex(id, 'arm', res) });
-const MOSS = set('forrest_ground_01', RES), EARTH = set('forest_ground_04', '1k'), BARK = set('japanese_cedar_bark', RES);
+const set = (id, res, diff = 'diff') => ({ diff: tex(id, diff, res, true), nor: tex(id, 'nor_gl', res), arm: tex(id, 'arm', res) });
+// mossy ground with twigs; dark wet leaf litter; cedar bark
+const MOSS = set('forest_leaves_02', RES, 'diffuse'), EARTH = set('forest_leaves_03', '1k'), BARK = set('japanese_cedar_bark', RES);
 new RGBELoader(manager).load(`${PH}HDRIs/hdr/1k/mossy_forest_1k.hdr`, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; scene.environment = t; scene.environmentIntensity = 0.55; });
 // every model is a set of separate plants or stones: each is lifted out, stood on the origin, and kept with its size
 const ASSET = {}, GL = new GLTFLoader(manager);
@@ -52,6 +54,7 @@ for (const id of ['fern_02', 'grass_medium_01', 'moss_01', 'shrub_03', 'shrub_so
     g.scene.traverse((o) => {
       if (!o.isMesh) return;
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.computeBoundingBox();
+      if (/dead_tree_trunk/.test(id)) { const q = geo.boundingBox.getSize(new THREE.Vector3()); if (q.y > max(q.x, q.z)) { geo.rotateZ(PI / 2); geo.computeBoundingBox(); } }   // scanned standing: laid down
       const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
       geo.translate(-c.x, -b.min.y, -c.z); geo.computeBoundingSphere();
       const m = o.material; if (m.map) m.map.anisotropy = MAXA;
@@ -90,10 +93,11 @@ function windify(mat, reach, lean, flutter) {
   return mat;
 }
 // leaves and blades are cut out of their pictures; shadows are cut the same way, and blow with the plant
-function foliage(mat, reach, lean, flutter, alpha = 0.4) {
+function foliage(mat, reach, lean, flutter, alpha = 0.4, shade = 0) {
   mat.transparent = false; mat.depthWrite = true; mat.alphaTest = alpha; mat.alphaToCoverage = true; mat.side = THREE.DoubleSide;
+  mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(0.5, 0.56, 0.3); mat.emissiveIntensity = 0.5;   // light through the leaf
   windify(mat, reach, lean, flutter);
-  const dm = windify(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: alpha }), reach, lean, flutter);
+  const dm = windify(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: min(alpha + shade, 0.9) }), reach, lean, flutter);
   dm.customProgramCacheKey = () => 'windDepth';
   return dm;
 }
@@ -107,11 +111,11 @@ function groundMaterial() {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D mapB, norB, armB;${NOISE}\nfloat gBlend;`)
       .replace('#include <map_fragment>', `
         float n1 = gfbm(vMapUv * .13), n2 = gfbm(vMapUv * .53 + 9.);
-        gBlend = smoothstep(.5, .66, n1 * .7 + n2 * .3);
+        gBlend = smoothstep(.52, .68, n1 * .7 + n2 * .3);
         vec2 uv2 = vMapUv * .23 + vec2(.37, .61);
         vec3 ca = mix(texture2D(map, vMapUv).rgb, texture2D(map, uv2).rgb, .4);
         vec3 cb = mix(texture2D(mapB, vMapUv * .8).rgb, texture2D(mapB, uv2 * 1.3).rgb, .4);
-        diffuseColor.rgb *= mix(ca, cb, gBlend) * mix(.7, 1.1, n2);`)
+        diffuseColor.rgb *= mix(ca * vec3(.86, 1.06, .7), cb, gBlend) * mix(.7, 1.1, n2);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * mix(texture2D(roughnessMap, vRoughnessMapUv).g, texture2D(armB, vRoughnessMapUv * .8).g, gBlend);')
       .replace('#include <normal_fragment_maps>', `
         vec3 mapN = mix(texture2D(normalMap, vNormalMapUv).xyz, texture2D(norB, vNormalMapUv * .8).xyz, gBlend) * 2.0 - 1.0;
@@ -220,10 +224,10 @@ function build() {
 
   // crowns: branches reaching out of each trunk, a spray of boughs at the end of each
   const bough = boughTexture(), leafM = new THREE.MeshStandardMaterial({ map: bough, alphaTest: 0.38, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75 });
-  const leafD = foliage(leafM, 6, 0.5, 0.05, 0.38);
+  const leafD = foliage(leafM, 6, 0.5, 0.05, 0.38, 0.22);   // the crowns are thinner to the sun than to the eye, to let flecks of light through
   const sprays = [], limbs = [];
   for (const t of TREES) {
-    const n = round(rr(15, 24) * (0.6 + 0.4 * t.r));
+    const n = round(rr(12, 20) * (0.6 + 0.4 * t.r));
     for (let k = 0; k < n; k++) {
       const f = pow(rnd(), 0.8), y0 = t.y + t.h * (0.34 + 0.6 * f), a = rnd() * 6.28, d = rr(2.5, 9) * (1 - 0.45 * f) * (0.7 + 0.3 * t.r), rise = d * rr(0.05, 0.45);
       const e = new THREE.Vector3(t.x + cos(a) * d, y0 + rise, t.z + sin(a) * d), s0 = new THREE.Vector3(t.x, y0, t.z);
@@ -234,7 +238,7 @@ function build() {
   const sm = new THREE.InstancedMesh(sprayGeo(), leafM, sprays.length), col = new THREE.Color();
   sprays.forEach((s, i) => { M4.compose(s.p, QT.setFromEuler(new THREE.Euler(rr(-0.25, 0.25), s.a, rr(-0.25, 0.25))), new THREE.Vector3(s.s, s.s, s.s)); sm.setMatrixAt(i, M4); sm.setColorAt(i, col.setRGB(0.78 * s.c, 0.95 * s.c, 0.62 * s.c)); });
   sm.castShadow = true; sm.receiveShadow = true; sm.customDepthMaterial = leafD; sm.frustumCulled = false; scene.add(sm);
-  const lg = new THREE.CylinderGeometry(0.3, 1, 1, 7, 1, true).translate(0, 0.5, 0), lm = new THREE.InstancedMesh(lg, bark, limbs.length);
+  const lg = new THREE.CylinderGeometry(0.3, 1, 1, 7, 1, true).translate(0, 0.5, 0), lm = new THREE.InstancedMesh(lg, new THREE.MeshStandardMaterial({ map: BARK.diff, normalMap: BARK.nor, roughness: 0.95, color: 0x9a9088 }), limbs.length);
   limbs.forEach((l, i) => { const d = l.e.clone().sub(l.s0), len = d.length(); M4.compose(l.s0, QT.setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(l.w, len, l.w)); lm.setMatrixAt(i, M4); });
   lm.castShadow = true; lm.frustumCulled = false; scene.add(lm);
 
@@ -243,7 +247,7 @@ function build() {
   place('dead_tree_trunk_02', 9.5, -5.5, 0.5, 1.5, 0.1); place('tree_stump_01', -6.5, 5, 1.2, 1.3, 0.08); place('dead_tree_trunk', -3.5, -8.5, 2.3, 1.6, 0.12);
   for (let k = 0; k < 40; k++) { const x = rr(-80, 80), z = rr(-80, 80); if (hypot(x, z) < 11 || nearTree(x, z, 2.2)) continue; const id = ['dead_tree_trunk_02', 'dead_tree_trunk', 'tree_stump_01'][k % 3]; place(id, x, z, rnd() * 6.28, rr(1, 1.9), 0.1); }
   const stones = [...ASSET.rock_moss_set_01, ...ASSET.rock_moss_set_02], sl = [];
-  for (let k = 0; k < 900 * DENS; k++) { const x = rr(-85, 85), z = rr(-85, 85); if (patch(x, z, 0.045, 3) < 0.6 || nearTree(x, z, 1.4)) continue; const v = floor(rnd() * stones.length), s = rr(0.5, 2.2) * (rnd() < 0.08 ? 2.4 : 1); sl.push({ v, x, z, y: H(x, z) - stones[v].h * s * 0.22, a: rnd() * 6.28, s }); }
+  for (let k = 0; k < 1500 * DENS; k++) { const x = rr(-85, 85), z = rr(-85, 85); if (patch(x, z, 0.045, 3) < 0.6 || nearTree(x, z, 1.4)) continue; if (hypot(x, z) < 6) continue; const v = floor(rnd() * stones.length), s = rr(0.3, 1.1) * (rnd() < 0.06 ? 2.2 : 1); sl.push({ v, x, z, y: H(x, z) - stones[v].h * s * 0.22, a: rnd() * 6.28, s }); }
   let nStone = scatter(stones, sl);
   const twigs = ASSET.dry_branches_medium_01, tl = [];
   for (let k = 0; k < 260 * DENS; k++) { const x = rr(-70, 70), z = rr(-70, 70); if (nearTree(x, z, 1.3)) continue; const v = floor(rnd() * twigs.length); tl.push({ v, x, z, y: H(x, z) - 0.02, a: rnd() * 6.28, s: rr(0.8, 1.6) }); }
@@ -255,7 +259,7 @@ function build() {
     for (const p of parts) if (!depth.has(p.mat)) depth.set(p.mat, foliage(p.mat, o.reach, o.lean, o.flutter, o.alpha));
     for (let k = 0; k < n * DENS * 4 && list.length < n * DENS; k++) {
       let x, z;
-      if (rnd() < (o.atTrees || 0)) { const t = TREES[floor(rnd() * TREES.length)], a = rnd() * 6.28, d = t.r * rr(1.5, 3.4) + 0.3; x = t.x + cos(a) * d; z = t.z + sin(a) * d; } else { const a = rnd() * 6.28, d = sqrt(rnd()) * o.far; x = cos(a) * d; z = sin(a) * d; if (patch(x, z, o.f, o.seed) < o.cut) continue; }
+      if (rnd() < (o.atTrees || 0)) { const t = TREES[floor(rnd() * TREES.length)], a = rnd() * 6.28, d = t.r * rr(1.5, 3.4) + 0.3; x = t.x + cos(a) * d; z = t.z + sin(a) * d; } else { const a = rnd() * 6.28, d = pow(rnd(), 0.72) * o.far; x = cos(a) * d; z = sin(a) * d; if (patch(x, z, o.f, o.seed) < o.cut) continue; }
       if (nearTree(x, z, 1.25)) continue;
       const v = floor(rnd() * parts.length), s = rr(o.s[0], o.s[1]);
       list.push({ v, x, z, y: H(x, z) - (o.sink || 0.02) * s, a: rnd() * 6.28, s, tilt: rr(-0.12, 0.12) });
@@ -263,19 +267,64 @@ function build() {
     return scatter(parts, list, (p) => depth.get(p.mat));
   };
   const N = {
-    fern: grow('fern_02', 2600, { far: 78, f: 0.05, seed: 11, cut: 0.44, atTrees: 0.45, s: [0.9, 1.9], reach: 0.9, lean: 0.07, flutter: 0.006 }),
-    grass: grow('grass_medium_01', 2200, { far: 70, f: 0.07, seed: 23, cut: 0.5, s: [0.8, 1.5], maxTris: 2400, minTris: 200, alpha: 0.3, reach: 0.5, lean: 0.06, flutter: 0.004 }),
-    moss: grow('moss_01', 5000, { far: 60, f: 0.09, seed: 31, cut: 0.42, atTrees: 0.5, s: [0.9, 2.2], reach: 0.3, lean: 0.004, flutter: 0.001 }),
-    shrub: grow('shrub_03', 420, { far: 75, f: 0.04, seed: 47, cut: 0.52, s: [0.9, 1.6], reach: 1.2, lean: 0.12, flutter: 0.008 }),
-    sorrel: grow('shrub_sorrel_01', 3600, { far: 55, f: 0.11, seed: 59, cut: 0.5, atTrees: 0.2, s: [0.8, 1.6], reach: 0.25, lean: 0.03, flutter: 0.004 }),
-    weed: grow('weed_plant_02', 320, { far: 65, f: 0.06, seed: 67, cut: 0.55, s: [0.8, 1.4], reach: 1, lean: 0.1, flutter: 0.008 }),
-    nettle: grow('nettle_plant', 260, { far: 65, f: 0.05, seed: 79, cut: 0.56, s: [0.8, 1.3], maxTris: 6000, reach: 0.9, lean: 0.1, flutter: 0.008 }),
+    fern: grow('fern_02', 4200, { far: 72, f: 0.05, seed: 11, cut: 0.4, atTrees: 0.4, s: [0.9, 2], reach: 0.9, lean: 0.07, flutter: 0.006 }),
+    grass: grow('grass_medium_01', 5200, { far: 62, f: 0.07, seed: 23, cut: 0.42, s: [1, 1.9], maxTris: 2400, minTris: 200, alpha: 0.28, reach: 0.5, lean: 0.06, flutter: 0.004 }),
+    moss: grow('moss_01', 9000, { far: 58, f: 0.09, seed: 31, cut: 0.36, atTrees: 0.45, s: [1, 2.6], alpha: 0.3, reach: 0.3, lean: 0.004, flutter: 0.001 }),
+    shrub: grow('shrub_03', 700, { far: 70, f: 0.04, seed: 47, cut: 0.5, s: [0.9, 1.7], reach: 1.2, lean: 0.12, flutter: 0.008 }),
+    sorrel: grow('shrub_sorrel_01', 7000, { far: 50, f: 0.11, seed: 59, cut: 0.42, atTrees: 0.2, s: [0.9, 1.8], reach: 0.25, lean: 0.03, flutter: 0.004 }),
+    weed: grow('weed_plant_02', 520, { far: 62, f: 0.06, seed: 67, cut: 0.52, s: [0.8, 1.4], reach: 1, lean: 0.1, flutter: 0.008 }),
+    nettle: grow('nettle_plant', 420, { far: 62, f: 0.05, seed: 79, cut: 0.52, s: [0.8, 1.3], maxTris: 6000, reach: 0.9, lean: 0.1, flutter: 0.008 }),
   };
   $('load').style.display = 'none';
   $('info').textContent = `巨木 ${TREES.length}　枝葉 ${sprays.length}　蕨 ${N.fern}　草 ${N.grass}　苔 ${N.moss}　酢漿草 ${N.sorrel}　灌木與雜草 ${N.shrub + N.weed + N.nettle}　石 ${nStone}`;
   go(1); requestAnimationFrame(frame);
 }
 manager.onLoad = () => { if (!build.done) { build.done = 1; $('load').textContent = '種樹中…'; setTimeout(build, 30); } };
+
+// ---------------------------------------------------------------- composing the picture
+// The forest is drawn into a float picture with its depth. Shafts of light are then found at half size: along each
+// line of sight, the share of the mist that the sun reaches (asked of the sun's shadow), and added over the picture.
+const RT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) });
+const RS = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+const FSV = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const shaftM = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: FSV,
+  uniforms: { tDepth: { value: RT.depthTexture }, tShadow: { value: null }, mShadow: { value: new THREE.Matrix4() }, mInv: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, sunD: { value: SUND }, uT: { value: 0 } },
+  fragmentShader: `
+    #include <packing>
+    uniform sampler2D tDepth, tShadow; uniform mat4 mShadow, mInv; uniform vec3 cam, sunD; uniform float uT; varying vec2 vUv;
+    void main() {
+      vec4 w = mInv * vec4(vUv * 2. - 1., texture2D(tDepth, vUv).x * 2. - 1., 1.); w /= w.w;
+      vec3 rd = w.xyz - cam; float far = min(length(rd), 85.); rd = normalize(rd);
+      float dz = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uT) * 61., vec2(.06711056, .00583715))));
+      float acc = 0.;
+      for (int i = 0; i < 40; i++) {
+        float t = (float(i) + dz) / 40. * far; vec3 p = cam + rd * t;
+        vec4 sc = mShadow * vec4(p, 1.);
+        float lit = step(sc.z - .0015, unpackRGBAToDepth(texture2D(tShadow, sc.xy)));
+        if (sc.x < 0. || sc.x > 1. || sc.y < 0. || sc.y > 1.) { lit = .35; }
+        acc += lit * exp(-t * .028) * smoothstep(-2., 6., p.y - 0.) ;
+      }
+      float mu = max(dot(rd, sunD), 0.);
+      gl_FragColor = vec4(acc * far / 40. * (.22 + 1.5 * mu * mu * mu), 0., 0., 1.);
+    }` });
+const compM = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: FSV,
+  uniforms: { tColor: { value: RT.texture }, tShaft: { value: RS.texture }, px: { value: new THREE.Vector2() }, sunC: { value: new THREE.Color(1, 0.9, 0.7).multiplyScalar(0.085) } },
+  fragmentShader: `
+    uniform sampler2D tColor, tShaft; uniform vec2 px; uniform vec3 sunC; varying vec2 vUv;
+    void main() {
+      float s = 0.; for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { s += texture2D(tShaft, vUv + vec2(float(i), float(j)) * px * 1.5).r; }
+      gl_FragColor = vec4(texture2D(tColor, vUv).rgb + sunC * s / 9., 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` });
+const fsq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shaftM), fcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); fsq.frustumCulled = false;
+function draw() {
+  renderer.setRenderTarget(RT); renderer.render(scene, camera);
+  shaftM.uniforms.tShadow.value = sun.shadow.map ? sun.shadow.map.texture : null; shaftM.uniforms.mShadow.value.copy(sun.shadow.matrix);
+  shaftM.uniforms.mInv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); shaftM.uniforms.cam.value.copy(camera.position); shaftM.uniforms.uT.value = uTime.value;
+  fsq.material = shaftM; renderer.setRenderTarget(RS); renderer.render(fsq, fcam);
+  fsq.material = compM; renderer.setRenderTarget(null); renderer.render(fsq, fcam);
+}
 
 // ---------------------------------------------------------------- walking
 const eye = new THREE.Vector3(0, 1.7, 0), look = { yaw: 0, pitch: 0 }, keys = {};
@@ -292,7 +341,7 @@ addEventListener('keyup', (e) => { keys[e.code] = 0; });
 let last = 0, fpsT = 0, fpsN = 0;
 function frame(now) {
   const dt = min(0.05, (now - last) / 1000 || 0.016); last = now; uTime.value = now / 1000;
-  const w = innerWidth, h = innerHeight; if (frame.w !== w || frame.h !== h) { frame.w = w; frame.h = h; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  const w = innerWidth, h = innerHeight; if (frame.w !== w || frame.h !== h) { frame.w = w; frame.h = h; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); const d = renderer.getDrawingBufferSize(new THREE.Vector2()); RT.setSize(d.x, d.y); RS.setSize(d.x >> 1, d.y >> 1); compM.uniforms.px.value.set(1 / (d.x >> 1), 1 / (d.y >> 1)); }
   const f = (keys.KeyW || keys.ArrowUp || keys.touch ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), v = (keys.ShiftLeft || keys.ShiftRight ? 9 : 2.6) * dt;
   eye.x += (-sin(look.yaw) * f + cos(look.yaw) * s) * v; eye.z += (-cos(look.yaw) * f - sin(look.yaw) * s) * v;
   eye.x = min(88, max(-88, eye.x)); eye.z = min(88, max(-88, eye.z));
@@ -300,10 +349,10 @@ function frame(now) {
   eye.y += (H(eye.x, eye.z) + 1.7 - eye.y) * min(1, dt * 8);
   camera.position.copy(eye); camera.rotation.order = 'YXZ'; camera.rotation.set(look.pitch, look.yaw, 0);
   // the sun's shadow follows the visitor, moved in whole steps so that it does not crawl
-  const st = 110 / 4096 * 8, tx = round(eye.x / st) * st, tz = round(eye.z / st) * st;
+  const st = 2 * SHW / SHN * 8, tx = round(eye.x / st) * st, tz = round(eye.z / st) * st;
   sun.target.position.set(tx, 0, tz); sun.position.set(tx, 0, tz).addScaledVector(SUND, 150); sun.target.updateMatrixWorld();
-  renderer.render(scene, camera);
+  renderer.info.reset(); draw();
   fpsT += dt; fpsN++; if (fpsT > 0.5) { $('fps').textContent = `${round(fpsN / fpsT)} fps　${(renderer.info.render.triangles / 1e6).toFixed(1)}M 三角形　${renderer.info.render.calls} 次繪製　${renderer.domElement.width}×${renderer.domElement.height}`; fpsT = fpsN = 0; }
   requestAnimationFrame(frame);
 }
-window.__forest = { eye, look, go, renderer, scene, TREES };
+window.__forest = { eye, look, go, renderer, scene, TREES, draw };
