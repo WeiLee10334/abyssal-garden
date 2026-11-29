@@ -69,11 +69,11 @@ float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); r
 float gfbm(vec2 p) { return gn(p) * .5 + gn(p * 2.03 + 7.) * .3 + gn(p * 4.1 + 13.) * .2; }`;
 // wind: every plant leans from its root, more the farther a point is from the root; gusts cross the forest as waves;
 // leaves flutter on top. uWind: reach of the plant (m), how far it leans (m), flutter (m)
-const uTime = { value: 0 };
+const uTime = { value: 0 }, uGale = { value: Math.min(3, Math.max(0, Q.has('wind') ? +Q.get('wind') : 1)) };   // uGale: strength of the wind, set with - and =
 function windify(mat, reach, lean, flutter) {
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uTime = uTime; s.uniforms.uWind = { value: new THREE.Vector3(reach, lean, flutter) };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uWind;').replace('#include <project_vertex>', `
+    s.uniforms.uTime = uTime; s.uniforms.uGale = uGale; s.uniforms.uWind = { value: new THREE.Vector3(reach, lean, flutter) };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uGale; uniform vec3 uWind;').replace('#include <project_vertex>', `
       vec4 mvPosition = vec4(transformed, 1.0); vec3 wRoot = vec3(0.);
       #ifdef USE_INSTANCING
         mvPosition = instanceMatrix * mvPosition; wRoot = instanceMatrix[3].xyz;
@@ -83,9 +83,9 @@ function windify(mat, reach, lean, flutter) {
       float wg = sin(dot(wRoot.xz, vec2(.045, .028)) - uTime * .55); wg = .25 + .75 * wg * wg;
       wg *= .6 + .4 * sin(dot(wRoot.xz, vec2(-.013, .021)) + uTime * .17);
       float ws = sin(uTime * 1.3 + wRoot.x * .9 + wRoot.z * 1.3) * .6 + sin(uTime * 2.7 + wRoot.z * 1.7 + wRoot.x * .4) * .25;
-      float wb = wk * wk * uWind.y * wg * (1. + .6 * ws);
+      float wb = wk * wk * uWind.y * wg * (1. + .6 * ws) * uGale;
       wp.xz += vec2(.92, .39) * wb; wp.y -= wb * wb * .4 / uWind.x;
-      wp.xyz += vec3(sin(uTime * 4.7 + wp.x * 7. + wp.y * 5.), sin(uTime * 3.9 + wp.z * 6.) * .5, sin(uTime * 5.3 + wp.z * 7. + wp.x * 3.)) * uWind.z * wk * wg;
+      wp.xyz += vec3(sin(uTime * 4.7 + wp.x * 7. + wp.y * 5.), sin(uTime * 3.9 + wp.z * 6.) * .5, sin(uTime * 5.3 + wp.z * 7. + wp.x * 3.)) * uWind.z * wk * wg * uGale;
       mvPosition = viewMatrix * wp;
       gl_Position = projectionMatrix * mvPosition;`);
   };
@@ -224,7 +224,7 @@ function build() {
 
   // crowns: branches reaching out of each trunk, a spray of boughs at the end of each
   const bough = boughTexture(), leafM = new THREE.MeshStandardMaterial({ map: bough, alphaTest: 0.38, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75 });
-  const leafD = foliage(leafM, 6, 0.5, 0.05, 0.38, 0.22);   // the crowns are thinner to the sun than to the eye, to let flecks of light through
+  const leafD = foliage(leafM, 6, 0.85, 0.08, 0.38, 0.22);   // the crowns are thinner to the sun than to the eye, to let flecks of light through
   const sprays = [], limbs = [];
   for (const t of TREES) {
     const n = round(rr(12, 20) * (0.6 + 0.4 * t.r));
@@ -267,13 +267,13 @@ function build() {
     return scatter(parts, list, (p) => depth.get(p.mat), o.noShadow);
   };
   const N = {
-    fern: grow('fern_02', 3600, { far: 72, f: 0.05, seed: 11, cut: 0.4, atTrees: 0.4, s: [0.9, 2], reach: 0.9, lean: 0.07, flutter: 0.006 }),
-    grass: grow('grass_medium_01', 2600, { far: 60, f: 0.07, seed: 23, cut: 0.42, s: [0.9, 1.6], maxTris: 5000, minTris: 1200, alpha: 0.28, noShadow: 1, reach: 0.5, lean: 0.06, flutter: 0.004 }),
+    fern: grow('fern_02', 3600, { far: 72, f: 0.05, seed: 11, cut: 0.4, atTrees: 0.4, s: [0.9, 2], reach: 0.9, lean: 0.13, flutter: 0.011 }),
+    grass: grow('grass_medium_01', 2600, { far: 60, f: 0.07, seed: 23, cut: 0.42, s: [0.9, 1.6], maxTris: 5000, minTris: 1200, alpha: 0.28, noShadow: 1, reach: 0.5, lean: 0.1, flutter: 0.008 }),
     moss: grow('moss_01', 9000, { far: 58, f: 0.09, seed: 31, cut: 0.36, atTrees: 0.45, s: [1, 2.6], alpha: 0.3, noShadow: 1, reach: 0.3, lean: 0.004, flutter: 0.001 }),
-    shrub: grow('shrub_03', 600, { far: 68, f: 0.04, seed: 47, cut: 0.5, s: [0.9, 1.7], reach: 1.2, lean: 0.12, flutter: 0.008 }),
-    sorrel: grow('shrub_sorrel_01', 7000, { far: 50, f: 0.11, seed: 59, cut: 0.42, atTrees: 0.2, s: [0.9, 1.8], noShadow: 1, reach: 0.25, lean: 0.03, flutter: 0.004 }),
-    weed: grow('weed_plant_02', 420, { far: 60, f: 0.06, seed: 67, cut: 0.52, s: [0.8, 1.4], reach: 1, lean: 0.1, flutter: 0.008 }),
-    nettle: grow('nettle_plant', 320, { far: 60, f: 0.05, seed: 79, cut: 0.52, s: [0.8, 1.3], maxTris: 3700, reach: 0.9, lean: 0.1, flutter: 0.008 }),
+    shrub: grow('shrub_03', 600, { far: 68, f: 0.04, seed: 47, cut: 0.5, s: [0.9, 1.7], reach: 1.2, lean: 0.2, flutter: 0.014 }),
+    sorrel: grow('shrub_sorrel_01', 7000, { far: 50, f: 0.11, seed: 59, cut: 0.42, atTrees: 0.2, s: [0.9, 1.8], noShadow: 1, reach: 0.25, lean: 0.045, flutter: 0.006 }),
+    weed: grow('weed_plant_02', 420, { far: 60, f: 0.06, seed: 67, cut: 0.52, s: [0.8, 1.4], reach: 1, lean: 0.17, flutter: 0.013 }),
+    nettle: grow('nettle_plant', 320, { far: 60, f: 0.05, seed: 79, cut: 0.52, s: [0.8, 1.3], maxTris: 3700, reach: 0.9, lean: 0.17, flutter: 0.013 }),
   };
   $('load').style.display = 'none';
   $('info').textContent = `巨木 ${TREES.length}　枝葉 ${sprays.length}　蕨 ${N.fern}　草 ${N.grass}　苔 ${N.moss}　酢漿草 ${N.sorrel}　灌木與雜草 ${N.shrub + N.weed + N.nettle}　石 ${nStone}`;
@@ -330,7 +330,7 @@ function draw() {
 const eye = new THREE.Vector3(0, 1.7, 0), look = { yaw: 0, pitch: 0 }, keys = {};
 const VIEWS = { 1: [0, 0, 0.28, 0.05], 2: [5.4, -3.2, -1.05, -0.3], 3: [-4.2, 8, 0.67, -0.32], 4: [0, 0, 0.6, 1.05] };
 function go(k) { const v = VIEWS[k]; if (!v) return; eye.set(v[0], H(v[0], v[1]) + 1.7, v[1]); look.yaw = v[2]; look.pitch = v[3]; }
-addEventListener('keydown', (e) => { keys[e.code] = 1; if (/^Digit[1-4]$/.test(e.code)) go(e.code.slice(5)); if (e.code === 'KeyH') $('hud').style.display = $('hud').style.display === 'none' ? '' : 'none'; });
+addEventListener('keydown', (e) => { keys[e.code] = 1; if (/^Digit[1-4]$/.test(e.code)) go(e.code.slice(5)); if (e.code === 'Minus' || e.code === 'Equal') { uGale.value = min(3, max(0, uGale.value + (e.code === 'Equal' ? 0.25 : -0.25))); $('gale').textContent = uGale.value.toFixed(2); } if (e.code === 'KeyH') $('hud').style.display = $('hud').style.display === 'none' ? '' : 'none'; });
 addEventListener('keyup', (e) => { keys[e.code] = 0; });
 {
   const el = renderer.domElement, pts = new Map();

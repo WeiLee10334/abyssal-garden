@@ -141,6 +141,26 @@ WebGPU 用的是裝置本身的 GPU，所以能不能跑取決於瀏覽器、作
 
 這一頁用 three.js 製作，原始碼在 `compare/src/main.js`（`cd compare && npm install && npm run build`），和主場景的 WebGPU 程式無關。
 
+### 掃描素材版的森林
+
+**<https://weilee10334.github.io/abyssal-garden/compare/forest.html>**
+
+![掃描素材版](.github/screenshots/forest-scanned.jpg)
+
+| | |
+|---|---|
+| ![樹幹](.github/screenshots/forest-scanned-trunk.jpg) | ![樹冠](.github/screenshots/forest-scanned-canopy.jpg) |
+
+把對照頁右側的做法放大到約 180 公尺見方的一片森林，可以走動：170 棵巨木、蕨與地被約兩萬株、倒木、樹樁、石頭，表面全部是 Poly Haven 的掃描素材（開啟時下載約 55 MB）。形狀配置、風、光柱仍由程式產生：
+
+- **巨木**：樹幹由程式產生（板根、收分、微傾），貼上掃描的杉樹皮，苔由根部往上蔓延。掃描的整棵樹模型動輒數百 MB，網頁用不了。
+- **樹冠**：把掃描的植物從側面畫成一張「枝葉」圖，貼在每根枝條末端的五片卡上。這是全場最不真實的部分。
+- **地面**：兩組掃描的地表（帶苔的、深色落葉的）依雜訊混合，並和自己的另一個尺度混合以消除重複。
+- **風**：每株植物以根部為支點傾斜，離根越遠越多；陣風以波的形式橫掃森林；葉片再加上顫動。影子即時計算，會跟著動。`−` `＝` 調整風力。
+- **光柱**：沿每條視線在太陽的陰影圖中取樣 40 次，算出霧被陽光照到的比例。
+
+操作：`W A S D` 走動、`Shift` 加速、滑鼠拖曳轉頭，`1`–`4` 跳到視點。網址加 `?res=1k` 用較小的貼圖，`?density=0.5` 減少植物數量。原始碼在 `compare/src/forest.js`。
+
 ## 與原作的差異
 
 沿用不變的部分：GPU compute 產生地形密度場、surface nets、instance 葉片、烘焙陰影與天光體積、半解析度體積光、bloom、格狀剔除、動態解析度、碰撞。
